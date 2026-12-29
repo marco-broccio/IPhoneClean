@@ -6,7 +6,9 @@ Dal telefono elimina **solo quando lo chiedi e confermi**, e solo file di cui ha
 
 ## Avvio
 1. Collega l'iPhone, sbloccalo e tocca **Consenti**.
-2. Fai doppio clic su `IPhoneClean.cmd`.
+2. Apri **IPhoneClean** dal desktop o dal menu Start.
+
+Per installarla scarica `IPhoneClean-Installa.exe` dalla [pagina dei rilasci](https://github.com/marco-broccio/IPhoneClean/releases/latest). L'eseguibile non è firmato: se Windows mostra "PC protetto", scegli **Ulteriori informazioni** e poi **Esegui comunque**. Si installa in `%LOCALAPPDATA%\Programs\IPhoneClean`; per toglierla elimina quella cartella e i due collegamenti. In alternativa estrai `IPhoneClean.zip` e avvia `IPhoneClean.cmd`.
 
 Si apre una finestra con:
 
@@ -24,7 +26,7 @@ La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovras
 - La prova dell'eliminazione su un iPhone vero: finora è stata provata solo su file di prova.
 - Spazio occupato dalle singole app: richiede il componente USB di Apple. C'è solo un prototipo in `prototipo/spazio-app`, mai provato su un telefono.
 - Conversione HEIC in JPEG, foto simili, compressione video.
-- Installer, macOS, Linux e Android.
+- Firma dell'installatore, macOS, Linux e Android.
 
 ## Cartelle
 | Cartella | Contenuto |
@@ -36,7 +38,7 @@ La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovras
 
 ## Versioni e aggiornamenti
 
-All'avvio l'app controlla l'ultimo rilascio su GitHub e, se è più nuovo, lo scarica in `versioni\X.Y.Z` e apre quello. Non sovrascrive e non cancella la versione precedente. Senza rete parte quella installata. Chi la usa deve scaricare `IPhoneClean.zip` dalla pagina dei rilasci una volta sola. In una copia clonata con git l'aggiornamento è spento.
+All'avvio l'app controlla l'ultimo rilascio su GitHub e, se è più nuovo, lo scarica in `versioni\X.Y.Z` e apre quello. Non sovrascrive e non cancella la versione precedente. Senza rete parte quella installata. Chi la usa la installa una volta sola. In una copia clonata con git l'aggiornamento è spento.
 
 Per pubblicare una versione (GitHub Actions esegue le prove e crea il rilascio):
 

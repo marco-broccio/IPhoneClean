@@ -43,8 +43,9 @@ jobs:
           Copy-Item prototipo\iphone.ps1 pacchetto\prototipo
           Set-Content pacchetto\app\versione.txt $versione -Encoding Ascii
           Compress-Archive -Path pacchetto\* -DestinationPath IPhoneClean.zip
+          .\installa\crea.ps1 -Zip IPhoneClean.zip -Versione $versione -Uscita IPhoneClean-Installa.exe
       - name: Pubblica il rilascio
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME IPhoneClean.zip --title "IPhoneClean $env:GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create $env:GITHUB_REF_NAME IPhoneClean-Installa.exe IPhoneClean.zip --title "IPhoneClean $env:GITHUB_REF_NAME" --generate-notes --verify-tag

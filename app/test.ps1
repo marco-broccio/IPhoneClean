@@ -63,6 +63,7 @@ $installata = "$prova\installata"; $nuovo = "$prova\pacchetto"
 foreach ($c in $installata, $nuovo) { New-Item -ItemType Directory -Force "$c\app" | Out-Null; Set-Content "$c\app\server.ps1" '# prova' }
 Set-Content "$installata\app\versione.txt" '1.0.0'
 Set-Content "$nuovo\app\versione.txt" '1.2.0'
+Set-Content "$nuovo\app\aggiorna.ps1" '# prova'
 Compress-Archive -Path "$nuovo\app" -DestinationPath "$prova\IPhoneClean.zip"
 function Publish-Fake([string]$Impronta) {
     $asset = @{ name = 'IPhoneClean.zip'; digest = "sha256:$Impronta"; browser_download_url = ([uri]"$prova\IPhoneClean.zip").AbsoluteUri }
@@ -79,5 +80,18 @@ Test-Equal 'apre la versione nuova' 'installata\versioni\1.2.0\app\server.ps1' (
 Test-Equal 'la vecchia non viene toccata' '1.0.0' (Get-Content "$installata\app\versione.txt")
 $senzaRete = & (Join-Path $PSScriptRoot 'aggiorna.ps1') -Radice $installata -Api ([uri]"$prova\manca.json").AbsoluteUri -SoloControllo
 Test-Equal 'senza rete apre quella che ha' 'installata\versioni\1.2.0\app\server.ps1' (Get-Tail $senzaRete)
+
+# Installatore: si compila col compilatore di Windows e si prova in una cartella di prova.
+function Invoke-Setup([string]$Versione) {
+    $exe = "$prova\Installa-$Versione.exe"
+    & (Join-Path $PSScriptRoot '..\installa\crea.ps1') -Zip "$prova\IPhoneClean.zip" -Versione $Versione -Uscita $exe
+    return (Start-Process $exe -ArgumentList "`"/prova:$prova\programmi`"" -Wait -PassThru).ExitCode
+}
+Test-Equal 'installa' 0 (Invoke-Setup '1.2.0')
+Test-Equal 'file installati' '1.2.0' (Get-Content "$prova\programmi\app\versione.txt")
+Set-Content "$prova\programmi\app\versione.txt" '1.0.0'
+Test-Equal 'reinstalla sopra' 0 (Invoke-Setup '1.2.0')
+Test-Equal 'non sovrascrive l''installata' '1.0.0' (Get-Content "$prova\programmi\app\versione.txt")
+Test-Equal 'aggiunge la versione accanto' '1.2.0' (Get-Content "$prova\programmi\versioni\1.2.0\app\versione.txt")
 
 if ($script:errori) { exit 1 }
