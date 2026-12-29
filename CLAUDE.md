@@ -64,6 +64,7 @@ Because the server handles one request at a time, long work is split by the clie
 Phone quirks:
 
 - An empty storage folder means the phone is locked or not trusted.
+- `ExtendedProperty` returns dates in UTC: go through `Get-ItemDate`.
 - Item `Name` has no extension, and `IMG_1657.AAE` and `IMG_1657.JPG` share it: use `System.FileName`.
 - Shell items are only usable in the process that enumerated them; the server keeps them in `$voci` and the client refers to files by `folder/name`.
 

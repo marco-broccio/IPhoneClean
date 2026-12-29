@@ -52,6 +52,12 @@ function Get-Storage($Shell) {
     return $memoria
 }
 
+# La shell restituisce le date in UTC: le riporta all'ora locale.
+function Get-ItemDate($Voce) {
+    $data = $Voce.ExtendedProperty('System.DateModified')
+    if ($data) { return [datetime]::SpecifyKind($data, 'Utc').ToLocalTime() }
+}
+
 function Get-FolderMedia($Cartella) {
     $voci = @($Cartella.GetFolder.Items() | Where-Object { -not $_.IsFolder })
     $nomi = @($voci | ForEach-Object { $_.ExtendedProperty('System.FileName') })
@@ -59,7 +65,7 @@ function Get-FolderMedia($Cartella) {
         [pscustomobject]@{
             Percorso  = "$($Cartella.Name)/$($nomi[$j])"
             Byte      = [long]$voci[$j].ExtendedProperty('System.Size')
-            Data      = $voci[$j].ExtendedProperty('System.DateModified')
+            Data      = Get-ItemDate $voci[$j]
             Categoria = Get-Category $nomi[$j] $nomi
             Voce      = $voci[$j]
         }
@@ -108,7 +114,7 @@ function Save-Verified($Shell, $Voce, [string]$Percorso, [string]$Destinazione) 
     Add-Type -Path (Join-Path $PSScriptRoot '..\app\trasferimento.cs')
     $nome = ($Percorso -split '/', 2)[1]
     $byte = [long]$Voce.ExtendedProperty('System.Size')
-    $data = [datetime]$Voce.ExtendedProperty('System.DateModified')
+    $data = Get-ItemDate $Voce
     Write-Host "Copia di $Percorso ($(Format-Size $byte))..."
     $copia = New-Object Copia $Voce, $nome, $byte, $data, $Destinazione
     try { while ($copia.Fase -ne 'fatto') { $copia.Avanza(16MB) } }

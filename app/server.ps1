@@ -104,8 +104,9 @@ function Get-Present([string]$Destinazione) {
     foreach ($p in $voci.Keys) {
         $v = $voci[$p]
         $file = [IO.Path]::Combine($Destinazione, $v.data.ToString('yyyy'), $v.data.ToString('MM'), ($p -split '/', 2)[1])
-        $info = New-Object IO.FileInfo $file
-        if ($info.Exists -and $info.Length -eq $v.byte) { $p }
+        foreach ($candidato in [Copia]::Varianti($file)) {
+            if ((New-Object IO.FileInfo $candidato).Length -eq $v.byte) { $p; break }
+        }
     }
 }
 
@@ -232,10 +233,15 @@ function Invoke-Request($Contesto) {
     }
 }
 
-$indirizzo = "http://localhost:$($opzioni.Porta)/"
-$ascolto = New-Object Net.HttpListener
-$ascolto.Prefixes.Add($indirizzo)
-$ascolto.Start()
+# Se la porta e' occupata (un'altra finestra ancora attiva) prova le successive.
+$ascolto = $null
+foreach ($porta in $opzioni.Porta..($opzioni.Porta + 20)) {
+    $indirizzo = "http://localhost:$porta/"
+    $prova = New-Object Net.HttpListener
+    $prova.Prefixes.Add($indirizzo)
+    try { $prova.Start(); $ascolto = $prova; break } catch { }
+}
+if (-not $ascolto) { throw 'Nessuna porta libera: chiudi le altre finestre di IPhoneClean.' }
 $url = "$indirizzo#$($opzioni.Chiave)"
 Write-Host "IPhoneClean aperto su $url  (Ctrl+C per chiudere)"
 if (-not $opzioni.SenzaFinestra) {

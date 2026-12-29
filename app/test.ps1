@@ -39,6 +39,10 @@ $terza = Invoke-Copy
 Test-Equal 'non sovrascrive' (Join-Path $dest '2026\03\IMG_1 (2).MOV') $terza.Finale
 Test-Equal 'vecchio intatto' 0 ([IO.File]::ReadAllBytes($atteso) | Measure-Object -Maximum).Maximum
 
+$quarta = Invoke-Copy
+Test-Equal 'riconosce la copia numerata' $true $quarta.GiaPresente
+Test-Equal 'niente (3)' 2 @(Get-ChildItem (Split-Path $atteso)).Count
+
 $dest = Join-Path $base 'interrotta'
 $fallita = $false
 try { Invoke-Copy (6MB) | Out-Null } catch { $fallita = $true }

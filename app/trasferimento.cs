@@ -1,6 +1,7 @@
 // Lettura in streaming dei file (telefono o disco) con impronta SHA-256.
 // Non cancella mai nulla: una copia non riuscita resta come ".parziale".
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
@@ -81,7 +82,8 @@ public sealed class Copia : IDisposable
     readonly string cartella, nome, parziale;
     Lettore lettore;
     FileStream uscita;
-    string impronta, esistente;
+    string impronta;
+    readonly List<string> esistenti = new List<string>();
 
     public string Fase { get; private set; }     // confronto, copia, verifica, fatto
     public string Finale { get; private set; }
@@ -98,9 +100,10 @@ public sealed class Copia : IDisposable
         if (liberi < byteAttesi) throw new IOException("Spazio insufficiente sul disco di destinazione.");
         parziale = Path.Combine(cartella, nome + ".parziale");
 
-        string stesso = Path.Combine(cartella, nome);
+        foreach (string candidato in Varianti(Path.Combine(cartella, nome)))
+            if (new FileInfo(candidato).Length == byteAttesi) esistenti.Add(candidato);
         lettore = new Lettore(voce);
-        if (File.Exists(stesso) && new FileInfo(stesso).Length == byteAttesi) { esistente = stesso; Fase = "confronto"; }
+        if (esistenti.Count > 0) Fase = "confronto";
         else ApriUscita();
     }
 
@@ -121,7 +124,8 @@ public sealed class Copia : IDisposable
 
         if (Fase == "confronto")
         {
-            if (ImprontaFile(esistente) == letta) { Finale = esistente; impronta = letta; GiaPresente = true; Fase = "fatto"; return; }
+            foreach (string candidato in esistenti)
+                if (ImprontaFile(candidato) == letta) { Finale = candidato; impronta = letta; GiaPresente = true; Fase = "fatto"; return; }
             lettore = new Lettore(voce);
             ApriUscita();
         }
@@ -151,12 +155,25 @@ public sealed class Copia : IDisposable
             return BitConverter.ToString(s.ComputeHash(f)).Replace("-", "");
     }
 
+    static string Numerato(string percorso, int n)
+    {
+        return Path.Combine(Path.GetDirectoryName(percorso),
+            Path.GetFileNameWithoutExtension(percorso) + " (" + n + ")" + Path.GetExtension(percorso));
+    }
+
+    // Il file con quel nome e le sue copie numerate: "nome", "nome (2)", ...
+    public static List<string> Varianti(string percorso)
+    {
+        List<string> trovati = new List<string>();
+        string prova = percorso;
+        for (int n = 2; File.Exists(prova); n++) { trovati.Add(prova); prova = Numerato(percorso, n); }
+        return trovati;
+    }
+
     static string NomeLibero(string percorso)
     {
         string prova = percorso;
-        for (int n = 2; File.Exists(prova); n++)
-            prova = Path.Combine(Path.GetDirectoryName(percorso),
-                Path.GetFileNameWithoutExtension(percorso) + " (" + n + ")" + Path.GetExtension(percorso));
+        for (int n = 2; File.Exists(prova); n++) prova = Numerato(percorso, n);
         return prova;
     }
 
