@@ -55,6 +55,13 @@ section{animation:entra .45s ease both}
 @keyframes entra{from{opacity:0;transform:translateY(14px)}}
 .carta{padding:24px;margin-bottom:18px}
 
+/* Libera spazio: riquadri al 50%, l'avviso in cima a tutta larghezza */
+#libera{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#libera>.carta{display:flex;flex-wrap:wrap;gap:0 8px;align-content:flex-start;margin:0}
+#libera>.carta>.valore,#libera>.carta>h2,#libera>.carta>p{width:100%}
+#libera>.carta:first-child{display:block;grid-column:1/-1}
+@media (max-width:700px){#libera{grid-template-columns:1fr}}
+
 /* riepilogo con telefono "liquido" */
 .eroe{display:flex;flex-wrap:wrap;gap:40px;align-items:center}
 .telefono{position:relative;width:148px;height:296px;border-radius:34px;border:7px solid #23252f;background:var(--solido);overflow:hidden;flex:none;box-shadow:0 28px 50px -22px #000a,0 0 60px -18px var(--accento);animation:galleggia 6s ease-in-out infinite}
