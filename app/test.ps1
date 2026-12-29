@@ -49,4 +49,33 @@ try { Invoke-Copy (6MB) | Out-Null } catch { $fallita = $true }
 Test-Equal 'lettura incompleta segnalata' $true $fallita
 Test-Equal 'resta solo il parziale' 'IMG_1.MOV.parziale' (@(Get-ChildItem (Join-Path $dest '2026\03')).Name -join ',')
 
+# Eliminazione: solo su un file di prova creato qui.
+Add-Type -Path (Join-Path $PSScriptRoot 'eliminazione.cs')
+[IO.File]::WriteAllText("$telefono\DA_ELIMINARE.txt", 'prova')
+$cavia = (New-Object -ComObject Shell.Application).NameSpace($telefono.FullName).ParseName('DA_ELIMINARE.txt')
+Test-Equal 'eliminazione riuscita' $true ([Eliminazione]::Elimina($cavia))
+Test-Equal 'il file non esiste piu' $false (Test-Path "$telefono\DA_ELIMINARE.txt")
+Test-Equal 'gli altri restano' $true (Test-Path "$telefono\IMG_1.MOV")
+
+# Aggiornamento: un "rilascio" finto, fatto di file locali.
+$prova = Join-Path $env:TEMP ('iPhoneClean-agg-' + [guid]::NewGuid().ToString('N'))
+$installata = "$prova\installata"; $nuovo = "$prova\pacchetto"
+foreach ($c in $installata, $nuovo) { New-Item -ItemType Directory -Force "$c\app" | Out-Null; Set-Content "$c\app\server.ps1" '# prova' }
+Set-Content "$installata\app\versione.txt" '1.0.0'
+Set-Content "$nuovo\app\versione.txt" '1.2.0'
+Compress-Archive -Path "$nuovo\app" -DestinationPath "$prova\IPhoneClean.zip"
+function Publish-Fake([string]$Impronta) {
+    $asset = @{ name = 'IPhoneClean.zip'; digest = "sha256:$Impronta"; browser_download_url = ([uri]"$prova\IPhoneClean.zip").AbsoluteUri }
+    Set-Content "$prova\ultima.json" (ConvertTo-Json @{ tag_name = 'v1.2.0'; assets = @($asset) } -Depth 4)
+}
+function Get-Launched { & (Join-Path $PSScriptRoot 'aggiorna.ps1') -Radice $installata -Api ([uri]"$prova\ultima.json").AbsoluteUri -SoloControllo }
+Publish-Fake ('0' * 64)
+Test-Equal 'impronta sbagliata: resta la vecchia' "$installata\app\server.ps1" (Get-Launched)
+Start-Sleep 1
+Publish-Fake (Get-FileHash "$prova\IPhoneClean.zip").Hash
+Test-Equal 'apre la versione nuova' "$installata\versioni\1.2.0\app\server.ps1" (Get-Launched)
+Test-Equal 'la vecchia non viene toccata' '1.0.0' (Get-Content "$installata\app\versione.txt")
+$senzaRete = & (Join-Path $PSScriptRoot 'aggiorna.ps1') -Radice $installata -Api ([uri]"$prova\manca.json").AbsoluteUri -SoloControllo
+Test-Equal 'senza rete apre quella che ha' "$installata\versioni\1.2.0\app\server.ps1" $senzaRete
+
 if ($script:errori) { exit 1 }

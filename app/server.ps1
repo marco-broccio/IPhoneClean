@@ -1,5 +1,7 @@
 # Server locale dell'interfaccia. Ascolta solo su questo computer.
-# Non scrive sul telefono e non cancella nessun file, da nessuna parte.
+# Sul telefono elimina solo su richiesta confermata. Con la copia, solo file appena verificati;
+# senza copia solo se l'utente l'ha scelto.
+# Sul computer non cancella nessun file.
 param(
     [int]$Porta = 8734,
     [switch]$Demo,          # file finti in %TEMP%, senza telefono
@@ -12,11 +14,14 @@ $opzioni = @{ Porta = $Porta; Demo = $Demo; SenzaFinestra = $SenzaFinestra; Chia
 Add-Type -AssemblyName System.Drawing
 Add-Type -Path (Join-Path $PSScriptRoot 'miniature.cs') -ReferencedAssemblies System.Drawing
 Add-Type -Path (Join-Path $PSScriptRoot 'trasferimento.cs')
+Add-Type -Path (Join-Path $PSScriptRoot 'eliminazione.cs')
 
 $shell = New-Object -ComObject Shell.Application
 $voci = @{}      # percorso -> @{ voce; byte; data }
 $cartelle = @{}  # nome -> cartella
 $lavoro = $null  # copia o confronto in corso
+$riavvia = $false
+$verificati = @{} # percorso -> copia verificata in questa sessione
 
 $dati = Join-Path $env:USERPROFILE 'iPhoneClean-dati'
 if ($opzioni.Demo) { $dati = Join-Path $env:TEMP 'iPhoneClean-demo' }
@@ -62,6 +67,7 @@ function Get-DemoThumb([string]$Percorso) {
 function Get-Status {
     $cartelle.Clear()
     $voci.Clear()
+    $verificati.Clear()
     if ($opzioni.Demo) {
         foreach ($c in @($shell.NameSpace((New-DemoPhone)).Items())) { $cartelle[$c.Name] = $c }
         return @{ capacita = 128e9; libero = 21e9; demo = $true }
@@ -94,6 +100,18 @@ function Get-Drives {
     return $elenco
 }
 
+# L'ultima cartella scelta, per non riscriverla a ogni avvio (la porta puo' cambiare, quindi non nel browser).
+$sceltaDest = Join-Path $dati 'destinazione.txt'
+function Get-Destination {
+    if (Test-Path -LiteralPath $sceltaDest) { return ([string](Get-Content -LiteralPath $sceltaDest -Encoding UTF8 -TotalCount 1)).Trim() }
+    return $predefinita
+}
+function Save-Destination($Corpo) {
+    Assert-Destination $Corpo.dest
+    Set-Content -LiteralPath $sceltaDest -Value $Corpo.dest -Encoding UTF8
+    return @{ ok = $true }
+}
+
 function Assert-Destination([string]$Destinazione) {
     if ($Destinazione -notmatch '^[A-Za-z]:\\') { throw 'La destinazione deve essere un percorso completo, per esempio D:\Foto.' }
 }
@@ -119,7 +137,7 @@ function Get-Voce([string]$Percorso) {
     return $voci[$Percorso]
 }
 
-# tipo: copia (verificata) oppure impronta (solo lettura in memoria).
+# tipo: copia (verificata), impronta oppure video (questi due leggono solo in memoria).
 function Start-Transfer($Corpo) {
     Stop-Job2
     $v = Get-Voce $Corpo.p
@@ -132,6 +150,20 @@ function Start-Transfer($Corpo) {
     return @{ finito = $false; fase = $Corpo.tipo; fatti = 0; totale = $v.byte }
 }
 
+# Manda al browser il pezzo successivo del video: niente viene scritto sul computer.
+function Send-Chunk($Risposta, $Corpo) {
+    $l = $script:lavoro
+    if (-not $l -or $l.tipo -ne 'video' -or $l.p -ne $Corpo.p) { throw 'Riproduzione annullata.' }
+    $pezzo = New-Object IO.MemoryStream
+    try {
+        $finito = $l.oggetto.Avanza(8MB, $pezzo)
+        if ($finito -and $l.oggetto.Fatti -ne $l.byte) { throw 'Lettura interrotta: controlla il cavo.' }
+    }
+    catch { Stop-Job2; throw }
+    if ($finito) { Stop-Job2 }
+    Send-Bytes $Risposta $pezzo.ToArray() 'application/octet-stream'
+}
+
 function Step-Transfer {
     if (-not $script:lavoro) { throw 'Nessuna operazione in corso.' }
     $l = $script:lavoro
@@ -140,6 +172,7 @@ function Step-Transfer {
         if ($l.tipo -eq 'copia') {
             $o.Avanza(16MB)
             if ($o.Fase -ne 'fatto') { return @{ finito = $false; fase = $o.Fase; fatti = $o.Fatti; totale = $l.byte } }
+            $verificati[$l.p] = $o.Finale
             $risposta = @{ finito = $true; file = $o.Finale; presente = $o.GiaPresente }
             if (-not $o.GiaPresente) {
                 [pscustomobject]@{ Quando = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); Origine = $l.p; Destinazione = $o.Finale; Byte = $l.byte; SHA256 = $o.Impronta } |
@@ -163,15 +196,55 @@ function Get-History {
     }
 }
 
-# Elenco dei file che l'utente puo' eliminare a mano dal telefono.
-function Save-List($Corpo) {
-    $file = Get-FreePath (Join-Path $dati ('elenco-{0:yyyy-MM-dd-HHmm}.csv' -f (Get-Date)))
-    $righe = foreach ($p in $Corpo.percorsi) {
-        $v = Get-Voce $p
-        [pscustomobject]@{ File = $p; Data = $v.data; Byte = $v.byte }
+# Quanto e' stato eliminato negli ultimi 30 giorni (il periodo di "Eliminati di recente").
+function Get-Deleted {
+    $registro = Join-Path $dati 'eliminati.csv'
+    $da = (Get-Date).AddDays(-30).ToString('yyyy-MM-ddTHH:mm:ss')
+    $righe = @()
+    if (Test-Path -LiteralPath $registro) { $righe = @(Import-Csv -LiteralPath $registro -Encoding UTF8 | Where-Object { $_.Quando -ge $da }) }
+    return @{ file = $righe.Count; byte = [double]($righe | Measure-Object Byte -Sum).Sum }
+}
+
+function Get-Space {
+    if ($opzioni.Demo) { return @{ capacita = 128e9; libero = 21e9 } }
+    $memoria = Get-Storage $shell
+    return @{ capacita = [double]$memoria.ExtendedProperty('System.Capacity'); libero = [double]$memoria.ExtendedProperty('System.FreeSpace') }
+}
+
+function Test-OnPhone([string]$Percorso) {
+    $nomeCartella, $nome = $Percorso -split '/', 2
+    foreach ($voce in @($cartelle[$nomeCartella].GetFolder.Items())) {
+        if ($voce.ExtendedProperty('System.FileName') -eq $nome) { return $true }
     }
-    $righe | Export-Csv -LiteralPath $file -NoTypeInformation -Encoding UTF8
-    return @{ file = $file }
+    return $false
+}
+
+# 'senzaCopia' e' la scelta esplicita "Elimina"; altrimenti serve la copia verificata di TUTTI i file.
+function Remove-FromPhone($Corpo) {
+    if ($Corpo.confermato -ne $true) { throw 'Eliminazione non confermata.' }
+    $percorsi = @($Corpo.percorsi)
+    foreach ($p in $percorsi) {
+        $v = Get-Voce $p
+        if ($Corpo.senzaCopia -eq $true) { continue }
+        $copia = $verificati[$p]
+        if (-not $copia -or -not (Test-Path -LiteralPath $copia) -or (Get-Item -LiteralPath $copia).Length -ne $v.byte) {
+            throw "Nessuna copia verificata di $p : non elimino niente."
+        }
+    }
+    $eliminati = @()
+    # i file di servizio .AAE per ultimi: se il telefono rifiuta la foto, restano tutti.
+    foreach ($p in ($percorsi | Sort-Object { $_ -like '*.AAE' })) {
+        $v = $voci[$p]
+        if (-not [Eliminazione]::Elimina($v.voce) -or (Test-OnPhone $p)) {
+            return @{ eliminati = $eliminati; rifiutato = $p }
+        }
+        $eliminati += $p
+        [pscustomobject]@{ Quando = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); Origine = $p; Copia = $(if ($Corpo.senzaCopia -eq $true) { 'nessuna' } else { $verificati[$p] }); Byte = $v.byte } |
+            Export-Csv -LiteralPath (Join-Path $dati 'eliminati.csv') -Append -NoTypeInformation -Encoding UTF8
+        $voci.Remove($p)
+        $verificati.Remove($p)
+    }
+    return @{ eliminati = $eliminati; rifiutato = $null }
 }
 
 function Send-Bytes($Risposta, [byte[]]$Byte, [string]$Tipo, [int]$Stato = 200) {
@@ -211,9 +284,13 @@ function Invoke-Request($Contesto) {
     }
     switch ("$($richiesta.HttpMethod) $percorso") {
         'GET /api/ping' { Send-Json $risposta @{ ok = $true } }
-        'GET /api/status' { Send-Json $risposta (Get-Status) }
+        'GET /api/dest' { Send-Json $risposta @{ dest = (Get-Destination) } }
+        'POST /api/dest' { Send-Json $risposta (Save-Destination $corpo) }
+        'GET /api/status' { $s = Get-Status; $s.eliminati = Get-Deleted; $s.versione = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'versione.txt') -TotalCount 1); Send-Json $risposta $s }
         'GET /api/folders' { Send-Json $risposta @($cartelle.Keys | Sort-Object) }
         'GET /api/folder' { Send-Json $risposta @(Get-Items $query['name']) }
+        'GET /api/space' { $s = Get-Space; $s.eliminati = Get-Deleted; Send-Json $risposta $s }
+        'POST /api/delete' { Send-Json $risposta (Remove-FromPhone $corpo) }
         'GET /api/drives' { Send-Json $risposta @(Get-Drives) }
         'GET /api/present' { Send-Json $risposta @(Get-Present $query['dest']) }
         'GET /api/history' { Send-Json $risposta @(Get-History) }
@@ -226,9 +303,11 @@ function Invoke-Request($Contesto) {
             else { Send-Json $risposta @{ errore = 'Nessuna anteprima' } 404 }
         }
         'POST /api/start' { Send-Json $risposta (Start-Transfer $corpo) }
+        'POST /api/chunk' { Send-Chunk $risposta $corpo }
         'POST /api/step' { Send-Json $risposta (Step-Transfer) }
+        # Dopo una lettura fallita Windows restituisce dati sbagliati fino a quando il programma non riparte.
+        'POST /api/restart' { $script:riavvia = $true; Send-Json $risposta @{ ok = $true } }
         'POST /api/stop' { Stop-Job2; Send-Json $risposta @{ ok = $true } }
-        'POST /api/list' { Send-Json $risposta (Save-List $corpo) }
         default { Send-Json $risposta @{ errore = 'Non trovato' } 404 }
     }
 }
@@ -264,6 +343,14 @@ try {
         }
         finally { try { $contesto.Response.Close() } catch { } }
         $ultima = Get-Date
+        if ($riavvia) { break }
     }
 }
-finally { Stop-Job2; $ascolto.Stop() }
+finally { Stop-Job2; $ascolto.Close() }
+
+if ($riavvia) {
+    # Stessa porta e stessa chiave: la finestra aperta continua a funzionare.
+    $argomenti = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Porta $(([uri]$indirizzo).Port) -Chiave $($opzioni.Chiave) -SenzaFinestra"
+    if ($opzioni.Demo) { $argomenti += ' -Demo' }
+    Start-Process powershell -ArgumentList $argomenti -WindowStyle Hidden
+}

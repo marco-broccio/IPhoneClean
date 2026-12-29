@@ -10,7 +10,8 @@ README, UI text, identifiers and commit messages are in Italian.
 
 ## Constraints
 
-- **Never delete files in this phase**, neither on the phone nor on the computer. That includes partial and temporary files: a failed copy stays as `.parziale`. Deletion and move features are deferred by the owner.
+- **Never delete on the computer**, including partial and temporary files: a failed copy stays as `.parziale`.
+- **Phone deletion only through `/api/delete`**, which requires user confirmation and, for every file, a copy verified in the same session unless the user chose "Elimina" (`senzaCopia`). It is permanent. Test it in demo mode only; never delete on a connected iPhone without the owner confirming the exact file.
 - **The user installs nothing** for photos and videos: only what ships with Windows (Windows PowerShell 5.1, .NET Framework compiler via `Add-Type`, Edge). Per-app space needs Apple's USB component and can only be optional.
 - `.cs` files are compiled by `Add-Type` on the old .NET Framework compiler: C# 5 only (no `=>` members, `$""`, `?.`, `out var`).
 - `.ps1` files stay ASCII (`piu'`, not `più`): PowerShell 5.1 misreads UTF-8 without a BOM.
@@ -59,10 +60,15 @@ Because the server handles one request at a time, long work is split by the clie
 - Copy and content hashing are jobs: `/api/start`, then repeated `/api/step` calls of 16 MB, then `/api/stop` to cancel. Only one job exists at a time.
 - Thumbnails are loaded two at a time, only when visible.
 
+"Copia su PC ed elimina" is driven by the client: for each group (`gruppiCollegati`: original, edited `IMG_E` version, Live video, `.AAE`) it copies every file, then asks the server to delete the group with `app/eliminazione.cs` (`IFileOperation`). A `DeleteItem` argument typed as plain `object` crashes the process with an access violation.
+
 `app/trasferimento.cs` streams a shell item (`BHID_Stream`), so content can be hashed without writing anything. `Copia` copies to `.parziale`, re-reads the source to verify, then renames to a free name under `YYYY\MM`. `app/miniature.cs` gets thumbnails from the Windows shell. `server.ps1` dot-sources `prototipo/iphone.ps1` for scanning and categorization, so changes there affect the app.
+
+Releases: pushing a `vX.Y.Z` tag runs `.github/workflows/rilascio.yml`, which publishes `IPhoneClean.zip` and stamps `app/versione.txt` from the tag. `IPhoneClean.cmd` starts `app/aggiorna.ps1`, which installs newer releases side by side in `versioni/` (skipped when `.git` exists) and launches the newest. A new runtime file must be inside `app/` or be added to the workflow's packaging step.
 
 Phone quirks:
 
+- One unreadable file (e.g. reads 0 bytes) poisons the whole server process: every later read fails or returns the previous file's data, even with new `Shell.Application` objects. A new process reads fine. So the client calls `/api/restart` (`conRipresa`), retries once, then skips the file.
 - An empty storage folder means the phone is locked or not trusted.
 - `ExtendedProperty` returns dates in UTC: go through `Get-ItemDate`.
 - Item `Name` has no extension, and `IMG_1657.AAE` and `IMG_1657.JPG` share it: use `System.FileName`.

@@ -34,6 +34,9 @@ button{cursor:pointer;transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-sh
 button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 20px -10px var(--accento)}
 button:active:not(:disabled){transform:scale(.96)}
 button:disabled{opacity:.55;cursor:default}
+button.pericolo{background:linear-gradient(120deg,#dc3c3d,#e0662f);border-color:transparent;color:#fff}
+#conferma{max-width:520px;padding:24px}
+#conferma label{display:flex;gap:10px;margin:16px 0;align-items:flex-start}
 :focus-visible{outline:2px solid var(--accento);outline-offset:2px}
 button.primo,button[aria-pressed=true].chip{background:linear-gradient(120deg,var(--accento),var(--accento2));border-color:transparent;color:#fff}
 .tenue{color:var(--tenue)}
@@ -95,7 +98,9 @@ section{animation:entra .45s ease both}
 h2{font-size:17px;margin:24px 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 h2::first-letter{text-transform:uppercase}
 h2 button{font-size:12px;font-weight:400;padding:4px 11px}
-.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.griglia{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px;padding-left:40px}
+.riga{position:absolute;left:0;width:30px;padding:0;display:grid;place-content:center;border-radius:12px;color:var(--tenue)}
+.riga[aria-pressed=true]{background:linear-gradient(180deg,var(--accento),var(--accento2));border-color:transparent;color:#fff}
 .file{position:relative;aspect-ratio:1;border-radius:18px;overflow:hidden;padding:0;border:0;background:var(--linea);animation:sboccia .45s cubic-bezier(.2,.9,.3,1.25) both;animation-delay:calc(var(--i,0) * 22ms)}
 @keyframes sboccia{from{opacity:0;transform:scale(.82)}}
 .file.attesa::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,var(--luce) 50%,transparent 70%);background-size:250% 100%;animation:luccica 1.3s linear infinite}
@@ -135,6 +140,7 @@ dialog img{display:block;min-width:min(420px,80vw);max-width:86vw;max-height:70v
 [hidden]{display:none!important}
 @media (max-width:700px){header{position:static}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#antvideo{display:block;max-width:100%;max-height:70vh;margin:auto;border-radius:12px}
 </style>
 </head>
 <body>
@@ -142,7 +148,7 @@ dialog img{display:block;min-width:min(420px,80vw);max-width:86vw;max-height:70v
 <div id="scansione"></div>
 <canvas id="coriandoli" aria-hidden="true"></canvas>
 <header class="vetro">
-  <h1><span class="logo"></span>IPhoneClean</h1>
+  <h1><span class="logo"></span>IPhoneClean <small id="versione" class="tenue"></small></h1>
   <nav id="schede">
     <span id="cursore" aria-hidden="true"></span>
     <button data-scheda="spazio" aria-pressed="true">Spazio</button>
@@ -158,6 +164,7 @@ dialog img{display:block;min-width:min(420px,80vw);max-width:86vw;max-height:70v
 <main>
   <div class="carta vetro" id="errore" role="alert" hidden></div>
   <section id="spazio">
+    <div class="carta vetro" id="liberato" role="status" hidden></div>
     <div class="carta vetro eroe">
       <div class="telefono" aria-hidden="true">
         <div class="percento"><span id="percento">0%</span><small>occupato</small></div>
@@ -189,13 +196,24 @@ dialog img{display:block;min-width:min(420px,80vw);max-width:86vw;max-height:70v
   <b id="quanti"></b>
   <select id="dischi" aria-label="Disco di destinazione"></select>
   <input id="dest" aria-label="Cartella di destinazione">
-  <button class="primo" id="copia">Copia sul computer</button>
+  <button class="pericolo" id="elimina">Elimina</button>
+  <button class="primo" id="copiaElimina">Copia su PC ed elimina</button>
+  <button id="interrompi" hidden>Interrompi</button>
   <button id="annulla">Deseleziona</button>
   <div id="progresso" hidden><b></b></div>
-  <div id="esito" class="tenue" role="status">La copia viene verificata. Sul telefono non viene cancellato nulla.</div>
+  <div id="esito" class="tenue" role="status">&quot;Elimina&quot; toglie dal telefono senza salvare. &quot;Copia su PC ed elimina&quot; prima salva e controlla la copia.</div>
 </div>
+<dialog id="conferma" class="vetro">
+  <h2 id="confermaTitolo">Eliminare dal telefono?</h2>
+  <p id="confermaTesto"></p>
+  <p class="tenue"><span id="confermaNota"></span> L'eliminazione è <b>definitiva</b>: potrebbe non passare da "Eliminati di recente".</p>
+  <label><input type="checkbox" id="capito"> <span>Ho capito: questi file non si potranno recuperare dal telefono.</span></label>
+  <div class="comandi"><button id="no">Annulla</button><button class="pericolo" id="si" disabled>Copia ed elimina</button></div>
+</dialog>
 <dialog id="anteprima" class="vetro">
   <img id="antimg" alt="">
+  <video id="antvideo" controls playsinline hidden></video>
+  <div id="antstato" class="tenue" role="status"></div>
   <div id="antinfo"></div>
   <div class="comandi">
     <button id="prima" aria-label="Precedente">&#8592;</button>
@@ -222,7 +240,7 @@ const radice = f => f.p.replace(/\.[^./]+$/, '').toLowerCase();
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let file = [], stato = null, filtro = 'Tutto', ordine = 'data', mostrati = 0, visti = [], giro = 0;
-let occupato = false, fermati = false, presenti = new Set(), impronte = new Map(), inMostra = 0, lista_anteprima = [];
+let gruppoScelto = null, occupato = false, fermati = false, presenti = new Set(), impronte = new Map(), inMostra = 0, lista_anteprima = [];
 const scelti = new Set();
 
 async function api(percorso, corpo) {
@@ -261,11 +279,13 @@ function conta(nodo, valore, formato) {
 async function leggi() {
   if (occupato) return;
   const mio = ++giro;
+  if (filtro === 'Gruppo') filtro = 'Tutto';
   file = []; stato = null; scelti.clear(); presenti = new Set(); impronte = new Map(); errore(''); aggiorna();
   $('rileggi').disabled = true;
   scansione(.03);
   try {
     stato = await api('status');
+    $('versione').textContent = stato.versione ? 'v' + stato.versione : '';
     const cartelle = await api('folders');
     for (let i = 0; i < cartelle.length && mio === giro; i++) {
       $('avanzamento').textContent = `Lettura ${i + 1} di ${cartelle.length} cartelle - ${file.length} file`;
@@ -318,6 +338,11 @@ function disegnaSpazio() {
     $('barra').replaceChildren(); $('legenda').replaceChildren(); $('riquadri').replaceChildren(); pezzi.clear(); return;
   }
   const usato = stato.capacita - stato.libero, quota = usato / stato.capacita;
+  const tolti = stato.eliminati;
+  $('liberato').hidden = !(tolti && tolti.file);
+  if (!$('liberato').hidden) $('liberato').replaceChildren(
+    el('b', {textContent: `Negli ultimi 30 giorni hai eliminato ${tolti.file} file (${peso(tolti.byte)}). `}),
+    'Se lo spazio libero non è salito, probabilmente sono ancora sul telefono in Foto > Eliminati di recente: svuotalo, poi scollega e ricollega il cavo e premi Rileggi.');
   const somme = CATEGORIE.map(([id, nome, colore, segno]) => {
     const suoi = file.filter(f => categoria(f) === id);
     return {id, nome, colore, segno, n: suoi.length, b: somma(suoi)};
@@ -381,13 +406,60 @@ function casella(f, i = 0) {
   b.ondblclick = () => ingrandisci(f);
   return b;
 }
+// ---------- Selezione di una riga ----------
+const caselleRiga = (griglia, alto) => [...griglia.querySelectorAll('.file')].filter(c => c.offsetTop === alto);
+function statoRiga(b) {
+  const riga = caselleRiga(b.parentElement, b.alto);
+  b.setAttribute('aria-pressed', riga.length > 0 && riga.every(c => scelti.has(c.f)));
+}
+// Le righe dipendono dalla larghezza della finestra: si ricalcolano quando la griglia cambia misura.
+const righe = new ResizeObserver(voci => {
+  for (const {target: griglia} of voci) {
+    for (const vecchio of griglia.querySelectorAll('.riga')) vecchio.remove();
+    const prime = new Map();
+    for (const c of griglia.querySelectorAll('.file')) if (!prime.has(c.offsetTop)) prime.set(c.offsetTop, c.offsetHeight);
+    for (const [alto, altezza] of prime) {
+      const b = el('button', {className: 'riga', textContent: '\u2713', title: 'Seleziona o deseleziona tutta la riga'});
+      b.setAttribute('aria-label', b.title);
+      b.alto = alto;
+      b.style.top = `${alto}px`; b.style.height = `${altezza}px`;
+      b.onclick = () => {
+        const riga = caselleRiga(griglia, alto), tutti = riga.every(c => scelti.has(c.f));
+        for (const c of riga) tutti ? scelti.delete(c.f) : scelti.add(c.f);
+        segna();
+      };
+      griglia.append(b);
+      statoRiga(b);
+    }
+  }
+});
+function nuovaGriglia(...caselle) {
+  const g = el('div', {className: 'griglia'}, ...caselle);
+  righe.observe(g);
+  return g;
+}
+
 function segna() {
   for (const b of document.querySelectorAll('.file')) b.setAttribute('aria-pressed', scelti.has(b.f));
+  for (const b of document.querySelectorAll('.riga')) statoRiga(b);
+  for (const b of document.querySelectorAll('[data-scelta]')) nomeScelta(b);
   delete $('esito').dataset.tieni;
-  if (!occupato) $('esito').textContent = 'La copia viene verificata. Sul telefono non viene cancellato nulla.';
+  if (!occupato) $('esito').textContent = '"Elimina" toglie dal telefono senza salvare. "Copia su PC ed elimina" prima salva e controlla la copia.';
   barraSelezione();
 }
 function seleziona(lista) { for (const f of lista) scelti.add(f); segna(); }
+const tuttiScelti = lista => lista.length > 0 && lista.every(f => scelti.has(f));
+function nomeScelta(b) { b.textContent = tuttiScelti(b.lista) ? b.togli : b.metti; }
+// Pulsante che seleziona la lista e, ripremuto, la deseleziona. La lista si legge al momento.
+function pulsanteScelta(metti, togli, lista, props = {}) {
+  const b = pulsante(metti, () => {
+    if (tuttiScelti(b.lista)) { for (const f of b.lista) scelti.delete(f); segna(); }
+    else seleziona(b.lista);
+  }, props);
+  b.dataset.scelta = ''; b.metti = metti; b.togli = togli; b.lista = lista;
+  nomeScelta(b);
+  return b;
+}
 function pulsante(testo, azione, props = {}) { return el('button', {textContent: testo, onclick: azione, ...props}); }
 
 // ---------- Anteprima grande ----------
@@ -397,8 +469,52 @@ function ingrandisci(f) {
   mostra();
   if (!$('anteprima').open) $('anteprima').showModal();
 }
+// Il video si legge dal telefono a pezzi, resta in memoria e poi parte.
+let giroVideo = 0, indirizzoVideo = null, caricaVideo = false;
+function fermaVideo() {
+  giroVideo++;
+  if (caricaVideo) { caricaVideo = false; api('stop', {}).catch(() => {}); }
+  $('antvideo').pause(); $('antvideo').removeAttribute('src'); $('antvideo').load();
+  $('antvideo').hidden = true; $('antimg').hidden = false; $('antstato').textContent = '';
+  if (indirizzoVideo) { URL.revokeObjectURL(indirizzoVideo); indirizzoVideo = null; }
+}
+async function riproduci(f) {
+  const mio = giroVideo, pezzi = [];
+  if (occupato) { $('antstato').textContent = 'Il video si può vedere quando finisce l\'operazione in corso.'; return; }
+  try {
+    $('antstato').textContent = 'Carico il video...';
+    caricaVideo = true;
+    await api('start', {tipo: 'video', p: f.p});
+    for (let letti = 0; letti < f.b;) {
+      if (mio !== giroVideo) return;
+      const r = await fetch('/api/chunk', {method: 'POST', headers: {'X-Chiave': chiave}, body: JSON.stringify({p: f.p})});
+      if (!r.ok) throw new Error((await r.json()).errore);
+      const pezzo = await r.blob();
+      if (mio !== giroVideo) return;
+      if (!pezzo.size) throw new Error('Lettura interrotta: controlla il cavo.');
+      pezzi.push(pezzo); letti += pezzo.size;
+      $('antstato').textContent = `Carico il video... ${Math.round(letti / f.b * 100)}% di ${peso(f.b)}`;
+    }
+    caricaVideo = false;
+    indirizzoVideo = URL.createObjectURL(new Blob(pezzi, {type: 'video/mp4'}));
+    $('antvideo').src = indirizzoVideo;
+    $('antvideo').hidden = false; $('antimg').hidden = true; $('antstato').textContent = '';
+    $('antvideo').play().catch(() => {});
+  } catch (e) {
+    if (mio === giroVideo) { caricaVideo = false; $('antstato').textContent = e.message; }
+    if (erroreDiLettura(e.message) && !occupato) { try { await riavvia(); await ricarica(file); } catch (e2) { errore(e2.message); } }
+  }
+}
+$('antvideo').onerror = () => {
+  if (!indirizzoVideo) return;
+  $('antvideo').hidden = true; $('antimg').hidden = false;
+  $('antstato').textContent = 'Questo formato video non si riesce a riprodurre su questo computer.';
+};
+$('anteprima').onclose = () => fermaVideo();
 function mostra() {
   const f = lista_anteprima[inMostra];
+  fermaVideo();
+  if (/\.(mov|mp4|m4v)$/i.test(f.p)) riproduci(f);
   $('antimg').src = indirizzo(f, true);
   $('antimg').alt = `Anteprima non disponibile: ${f.p}`;
   $('antinfo').textContent = `${f.p} - ${peso(f.b)} - ${new Date(f.d).toLocaleString('it')}`;
@@ -408,23 +524,33 @@ function sfoglia(passo) { inMostra = (inMostra + passo + lista_anteprima.length)
 $('prima').onclick = () => sfoglia(-1);
 $('dopo').onclick = () => sfoglia(1);
 $('chiudi').onclick = () => $('anteprima').close();
-$('scegli').onclick = () => { const f = lista_anteprima[inMostra]; scelti.has(f) ? scelti.delete(f) : scelti.add(f); segna(); mostra(); };
-$('anteprima').onkeydown = e => { if (e.key === 'ArrowLeft') sfoglia(-1); if (e.key === 'ArrowRight') sfoglia(1); };
+$('scegli').onclick = () => { const f = lista_anteprima[inMostra]; scelti.has(f) ? scelti.delete(f) : scelti.add(f); segna(); $('scegli').textContent = scelti.has(f) ? 'Deseleziona' : 'Seleziona'; };
+$('anteprima').onkeydown = e => { if (e.target === $('antvideo')) return; if (e.key === 'ArrowLeft') sfoglia(-1); if (e.key === 'ArrowRight') sfoglia(1); };
 
 // ---------- Galleria ----------
 const meseDi = f => f.d ? new Date(f.d).toLocaleDateString('it', {month: 'long', year: 'numeric'}) : 'senza data';
 function apriGalleria(nuovoFiltro, nuovoOrdine) { filtro = nuovoFiltro; ordine = nuovoOrdine; scheda('galleria'); }
 
+// Mostra in Galleria i file di un riquadro di "Libera spazio", spuntati se vanno copiati.
+function apriGruppo(titolo, lista, spunta) {
+  gruppoScelto = {titolo, lista};
+  scelti.clear();
+  if (spunta) for (const f of lista) scelti.add(f);
+  delete $('esito').dataset.tieni;
+  apriGalleria('Gruppo', 'peso');
+}
+
 function disegnaGalleria() {
   const scelta = (testo, premuto, azione) => { const b = pulsante(testo, azione, {className: 'chip'}); b.setAttribute('aria-pressed', premuto); return b; };
-  visti = file.filter(f => filtro === 'Tutto' || (filtro === 'Nuovi' ? !presenti.has(f.p) : categoria(f) === filtro))
+  visti = (filtro === 'Gruppo' ? [...gruppoScelto.lista] : file).filter(f => filtro === 'Gruppo' || filtro === 'Tutto' || (filtro === 'Nuovi' ? !presenti.has(f.p) : categoria(f) === filtro))
     .sort(ordine === 'peso' ? (a, b) => b.b - a.b : (a, b) => b.d.localeCompare(a.d));
   $('filtri').replaceChildren(
+    ...(filtro === 'Gruppo' ? [scelta(gruppoScelto.titolo, true, () => {})] : []),
     ...[['Tutto', 'Tutto'], ...CATEGORIE, ['Nuovi', 'Non ancora copiati']].map(([id, nome]) => scelta(nome, filtro === id, () => apriGalleria(id, ordine))),
     el('span', {style: 'flex:1'}),
     scelta('Per mese', ordine === 'data', () => apriGalleria(filtro, 'data')),
     scelta('Più pesanti', ordine === 'peso', () => apriGalleria(filtro, 'peso')),
-    pulsante(`Seleziona tutti (${visti.length})`, () => seleziona(visti), {disabled: !visti.length}));
+    pulsanteScelta(`Seleziona tutti (${visti.length})`, `Deseleziona tutti (${visti.length})`, visti, {disabled: !visti.length}));
   $('elenco').replaceChildren(); mostrati = 0;
   if (!visti.length) $('elenco').append(el('p', {className: 'tenue', textContent: 'Nessun file.'}));
   altri();
@@ -436,8 +562,8 @@ function altri() {
     let gruppo = $('elenco').lastElementChild;
     if (!gruppo || gruppo.dataset.titolo !== titolo) {
       const h = el('h2', {}, titolo);
-      if (ordine === 'data') h.append(pulsante('Seleziona il mese', () => seleziona(visti.filter(x => meseDi(x) === titolo))));
-      gruppo = el('div', {}, h, el('div', {className: 'griglia'}));
+      if (ordine === 'data') h.append(pulsanteScelta('Seleziona il mese', 'Deseleziona il mese', visti.filter(x => meseDi(x) === titolo)));
+      gruppo = el('div', {}, h, nuovaGriglia());
       gruppo.dataset.titolo = titolo;
       $('elenco').append(gruppo);
     }
@@ -467,12 +593,17 @@ function disegnaDoppioni() {
       ? `${gruppi.length} gruppi di file con la stessa dimensione. Il confronto del contenuto conferma quali sono davvero identici, senza creare copie.`
       : 'Nessun file con dimensione identica.'}));
   if (daLeggere.length) testa.append(pulsante(`Confronta il contenuto (${peso(somma(daLeggere))} da leggere)`, () => confronta(daLeggere), {className: 'primo', disabled: occupato}), ' ');
-  if (doppioniSuperflui().length) testa.append(pulsante('Seleziona le copie in più', () => seleziona(doppioniSuperflui())));
+  const inPiu = doppioniSuperflui();
+  if (inPiu.length) {
+    // Solo le copie senza file collegati: cosi' il file da tenere non viene trascinato via.
+    const soli = inPiu.filter(f => gruppiCollegati([f])[0].length === 1);
+    testa.append(pulsanteScelta(`Seleziona le copie in più (${soli.length})`, `Deseleziona le copie in più (${soli.length})`, soli, {disabled: occupato || !soli.length}));
+  }
   $('doppioni').replaceChildren(testa, ...gruppi.slice(0, 100).map(g => {
     const letti = g.every(f => impronte.has(f.p));
     const diversi = new Set(g.map(f => impronte.get(f.p))).size;
     const verdetto = !letti ? 'da confrontare' : diversi === 1 ? 'identici' : diversi === g.length ? 'diversi' : 'alcuni identici';
-    return el('div', {}, el('h2', {textContent: `${g.length} file da ${peso(g[0].b)} - ${verdetto}`}), el('div', {className: 'griglia'}, ...g.map(casella)));
+    return el('div', {}, el('h2', {textContent: `${g.length} file da ${peso(g[0].b)} - ${verdetto}`}), nuovaGriglia(...g.map(casella)));
   }));
 }
 
@@ -487,14 +618,53 @@ async function trasferisci(corpo, avanzamento) {
   return r;
 }
 const riempi = frazione => { $('progresso').firstElementChild.style.width = `${frazione * 100}%`; };
+// ---------- Ripresa dopo un file illeggibile ----------
+// Dopo una lettura fallita il programma nascosto va riavviato: il cavo resta collegato.
+const caricate = new Set();   // cartelle gia' rilette dall'ultimo riavvio
+let riavviato = false;
+const cartellaDi = f => f.p.split('/')[0];
+async function riavvia() {
+  await api('restart', {});
+  riavviato = true; caricate.clear();
+  for (let i = 0; ; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try { await api('ping'); break; } catch (e) { if (i >= 40) throw e; }
+  }
+  await api('status');
+}
+async function ricarica(lista) {
+  if (!riavviato) return;
+  for (const nome of new Set(lista.map(cartellaDi))) {
+    if (caricate.has(nome)) continue;
+    await api('folder?name=' + encodeURIComponent(nome));
+    caricate.add(nome);
+  }
+}
+// Esegue una lettura; se fallisce riavvia e riprova una volta. Restituisce il file illeggibile, se resta tale.
+async function conRipresa(lista, azione) {
+  for (let tentativo = 1; ; tentativo++) {
+    let inLettura = null;
+    try {
+      await ricarica(lista);
+      await azione(f => { inLettura = f; });
+      return null;
+    } catch (e) {
+      if (fermati || !inLettura || !erroreDiLettura(e.message)) throw e;
+      $('esito').textContent = `Non riesco a leggere ${inLettura.p}: ricollego il telefono...`;
+      await riavvia();
+      if (tentativo > 1) return inLettura;
+    }
+  }
+}
+
 function inizia() {
   occupato = true; fermati = false;
-  $('copia').textContent = 'Interrompi'; $('rileggi').disabled = true; riempi(0); $('progresso').hidden = false;
+  $('interrompi').textContent = 'Interrompi'; $('interrompi').hidden = false; $('elimina').hidden = true; $('copiaElimina').hidden = true; $('rileggi').disabled = true; riempi(0); $('progresso').hidden = false;
   $('selezione').hidden = false;
 }
 function termina(testo) {
   occupato = false;
-  $('copia').textContent = 'Copia sul computer'; $('rileggi').disabled = false; $('progresso').hidden = true;
+  $('interrompi').hidden = true; $('elimina').hidden = false; $('copiaElimina').hidden = false; $('rileggi').disabled = false; $('progresso').hidden = true;
   $('esito').textContent = testo;
   $('esito').dataset.tieni = '1';
 }
@@ -510,9 +680,10 @@ async function inSerie(lista, preparaCorpo, riuscito) {
         $('esito').textContent = `${nomiFase[p.fase]}: ${f.p} (${peso(p.fatti)} di ${peso(p.totale)})`;
       });
       riuscito(f, r); fatti++;
-    } catch (e) { if (!fermati) falliti.push(`${f.p}: ${e.message}`); }
-    letti += f.b;
-    riempi(letti / totale);
+    } catch (e) {
+      if (!fermati) falliti.push(`${f.p}: ${e.message}`);
+      if (erroreDiLettura(e.message)) { try { await riavvia(); await ricarica(file); } catch (e2) { falliti.push(e2.message); break; } }
+    }
   }
   return {fatti, falliti};
 }
@@ -549,36 +720,117 @@ function conLive(lista) {
   const radici = new Set(lista.filter(f => categoria(f) === 'Foto').map(radice));
   return [...new Set([...lista, ...file.filter(f => categoria(f) === 'Live Photo (video)' && radici.has(radice(f)))])];
 }
-$('copia').onclick = async () => {
-  if (occupato) { fermati = true; $('copia').textContent = 'Mi fermo...'; return; }
+$('interrompi').onclick = () => { fermati = true; $('interrompi').textContent = 'Mi fermo...'; };
+
+// ---------- Copia ed elimina ----------
+// Un gruppo = i file della stessa foto: originale, versione modificata, video Live, file .AAE.
+const chiaveGruppo = f => /\.mp4$/i.test(f.p) ? f.p : radice(f).replace(/img_[eo](?=\d)/, 'img_');
+function gruppiCollegati(lista) {
+  const volute = new Set(lista.map(chiaveGruppo)), gruppi = new Map();
+  for (const f of file) {
+    const k = chiaveGruppo(f);
+    if (volute.has(k)) gruppi.set(k, [...(gruppi.get(k) || []), f]);
+  }
+  return [...gruppi.values()];
+}
+
+let daEliminare = [];  // gruppi mostrati nella conferma: si elimina esattamente questo
+let senzaCopia = false;
+const illeggibili = new Set(); // file che il telefono non ha lasciato leggere: si saltano
+const erroreDiLettura = testo => /Lettura interrotta|HRESULT|dispositivo/i.test(testo);
+function chiediEliminazione(senza) {
+  if (occupato || !scelti.size) return;
+  senzaCopia = senza;
+  const gruppiScelti = gruppiCollegati([...scelti]);
+  // Senza copia non serve leggere il file, quindi si possono eliminare anche quelli illeggibili.
+  daEliminare = senza ? gruppiScelti : gruppiScelti.filter(g => !g.some(f => illeggibili.has(f.p)));
+  const saltati = gruppiScelti.flat().length - daEliminare.flat().length;
+  if (!daEliminare.length) { errore('I file scelti non si riescono a leggere dal telefono: non posso copiarli.'); return; }
+  const tutti = daEliminare.flat();
+  const inPiu = tutti.filter(f => !scelti.has(f)).length;
+  $('confermaTitolo').textContent = senza ? 'Eliminare senza salvare?' : 'Copiare sul PC ed eliminare?';
+  $('confermaTesto').textContent = `${tutti.length} file (${peso(somma(tutti))}) `
+    + (senza ? "verranno eliminati dall'iPhone senza salvarli sul computer." : `verranno copiati in ${$('dest').value.trim()} e poi eliminati dall'iPhone.`)
+    + (inPiu ? ` Comprende ${inPiu} file collegati a quelli scelti (versioni modificate, video delle Live Photo).` : '');
+  if (saltati) $('confermaTesto').textContent += ` ${saltati} file che non si riescono a leggere restano sul telefono.`;
+  $('confermaNota').textContent = senza ? 'Non resterà nessuna copia.' : 'Ogni file viene eliminato solo dopo che la sua copia è stata verificata.';
+  $('si').textContent = senza ? 'Elimina' : 'Copia ed elimina';
+  $('capito').checked = false; $('si').disabled = true;
+  $('conferma').showModal();
+}
+$('elimina').onclick = () => chiediEliminazione(true);
+$('copiaElimina').onclick = () => chiediEliminazione(false);
+$('capito').onchange = () => { $('si').disabled = !$('capito').checked; };
+$('no').onclick = () => $('conferma').close();
+$('si').onclick = async () => {
+  if (!$('capito').checked || occupato) return;
+  $('conferma').close();
   const dest = $('dest').value.trim();
-  const lista = conLive([...scelti]);
-  if (!lista.length) return;
+  const gruppi = daEliminare;
+  const totale = somma(gruppi.flat()) || 1, falliti = [], tolti = new Set();
+  const saltati = [];
+  let letti = 0, diFila = 0;
   inizia();
-  const {fatti, falliti} = await inSerie(lista, f => ({tipo: 'copia', p: f.p, dest}), f => presenti.add(f.p));
-  try { await aggiornaPresenti(); } catch (e) { falliti.push(e.message); }
-  termina([`${fermati ? 'Interrotto. ' : ''}Copiati e verificati ${fatti} di ${lista.length} in ${dest}`, ...falliti.slice(0, 5)].join('\n'));
+  for (let i = 0; i < gruppi.length && !fermati; i++) {
+    const gruppo = gruppi[i], base = letti;
+    $('quanti').textContent = `${i + 1} di ${gruppi.length}`;
+    let rifiutato = null;
+    try {
+      const rotto = await conRipresa(gruppo, async leggo => {
+        letti = base;
+        for (const f of (senzaCopia ? [] : gruppo)) {
+          leggo(f);
+          await trasferisci({tipo: 'copia', p: f.p, dest}, p => {
+            riempi((letti + p.fatti) / totale);
+            $('esito').textContent = `${nomiFase[p.fase]}: ${f.p} (${peso(p.fatti)} di ${peso(p.totale)})`;
+          });
+          presenti.add(f.p);
+          letti += f.b;
+        }
+        leggo(null);
+        if (fermati) return;
+        $('esito').textContent = `Elimino dal telefono: ${gruppo[0].p}`;
+        const r = await api('delete', {percorsi: gruppo.map(f => f.p), confermato: true, senzaCopia});
+        for (const p of r.eliminati) tolti.add(p);
+        rifiutato = r.rifiutato;
+      });
+      if (rifiutato) {
+        falliti.push(`Il telefono non ha permesso di eliminare ${rifiutato}. Mi fermo: con Foto di iCloud attivo l'eliminazione dal cavo è di solito bloccata.`);
+        break;
+      }
+      if (!rotto) { diFila = 0; continue; }
+      illeggibili.add(rotto.p); saltati.push(rotto.p); letti = base + somma(gruppo);
+      if (++diFila >= 10) { falliti.push('Mi sono fermato: 10 file di fila non si leggono. Controlla il cavo e che l\'iPhone sia sbloccato, poi premi Rileggi.'); break; }
+    } catch (e) {
+      if (!fermati) falliti.push(`Mi sono fermato: ${e.message} Controlla il cavo e che l'iPhone sia sbloccato, poi premi Rileggi.`);
+      break;
+    }
+  }
+  try { await ricarica(file.filter(f => !tolti.has(f.p))); } catch (e) { falliti.push(e.message); }
+  if (saltati.length) falliti.unshift(`${saltati.length} file non si leggono e sono rimasti sul telefono: ${saltati.slice(0, 3).join(', ')}${saltati.length > 3 ? '...' : ''}`);
+  const spazio = somma(file.filter(f => tolti.has(f.p)));
+  file = file.filter(f => !tolti.has(f.p));
+  for (const f of [...scelti]) if (tolti.has(f.p)) scelti.delete(f);
+  if (gruppoScelto) gruppoScelto.lista = gruppoScelto.lista.filter(f => !tolti.has(f.p));
+  try { Object.assign(stato, await api('space')); await aggiornaPresenti(); } catch (e) { falliti.push(e.message); }
+  termina([`${fermati ? 'Interrotto. ' : ''}Eliminati dal telefono ${tolti.size} file (${peso(spazio)}).` + (senzaCopia ? ' Nessuna copia salvata sul computer.' : ` Le copie sono in ${dest}`), ...falliti.slice(0, 5)].join('\n'));
   if (!fermati && !falliti.length) coriandoli();
   aggiorna();
 };
 
 // ---------- Libera spazio ----------
 function disegnaLibera() {
-  const blocco = (titolo, lista, nota) => el('div', {className: 'carta vetro'},
+  const blocco = (titolo, lista, nota, daCopiare = true) => el('div', {className: 'carta vetro'},
     el('span', {className: 'valore', textContent: peso(somma(lista))}),
     el('h2', {textContent: `${titolo} (${lista.length} file)`}),
     el('p', {className: 'tenue', textContent: nota}),
-    pulsante('Seleziona per copiarli', () => seleziona(lista), {disabled: !lista.length, className: 'primo'}), ' ',
-    pulsante('Salva elenco da eliminare', async e => {
-      const esito = e.target.parentElement.querySelector('.salvato');
-      try { esito.textContent = 'Elenco salvato in ' + (await api('list', {percorsi: lista.map(f => f.p)})).file; }
-      catch (x) { errore(x.message); }
-    }, {disabled: !lista.length}),
-    el('p', {className: 'salvato tenue'}));
+    pulsante(daCopiare ? 'Guarda e seleziona' : 'Guarda questi file', () => apriGruppo(titolo, lista, daCopiare),
+      {disabled: !lista.length, className: 'primo',
+       title: daCopiare ? 'Apre questi file già spuntati: poi premi "Copia su PC ed elimina" in basso' : 'Apre questi file nella Galleria'}));
   $('libera').replaceChildren(
-    el('div', {className: 'carta vetro'}, el('b', {textContent: 'IPhoneClean non cancella nulla. '}),
-      'Qui vedi cosa conviene togliere: copialo sul computer, poi eliminalo tu dal telefono dall\'app Foto.'),
-    blocco('Già copiati sul computer', file.filter(f => presenti.has(f.p)), 'Presenti nella cartella di destinazione, con stesso nome e dimensione.'),
+    el('div', {className: 'carta vetro'}, el('b', {textContent: 'Qui vedi cosa occupa spazio. '}),
+      'Apri un gruppo, poi scegli "Elimina" oppure "Copia su PC ed elimina".'),
+    blocco('Già copiati sul computer', file.filter(f => presenti.has(f.p)), 'Presenti nella cartella di destinazione, con stesso nome e dimensione.', false),
     blocco('Video oltre 100 MB', file.filter(f => eVideo(f) && f.b > 1e8), 'Pochi file che occupano molto.'),
     blocco('Screenshot di oltre 6 mesi', file.filter(f => categoria(f) === 'Screenshot/PNG' && Date.now() - new Date(f.d) > 183 * 864e5), 'Spesso non servono più.'),
     blocco('Copie in più di file identici', doppioniSuperflui(), 'Compaiono dopo "Confronta il contenuto" nella scheda Duplicati. La più vecchia resta esclusa.'));
@@ -626,7 +878,7 @@ $('tema').onclick = () => tema(document.documentElement.dataset.tema === 'scuro'
 $('annulla').onclick = () => { scelti.clear(); segna(); };
 $('rileggi').onclick = leggi;
 async function cambiaDestinazione() {
-  try { errore(''); await aggiornaPresenti(); aggiorna(); } catch (e) { errore(e.message); }
+  try { errore(''); await api('dest', {dest: $('dest').value.trim()}); await aggiornaPresenti(); aggiorna(); } catch (e) { errore(e.message); }
 }
 $('dischi').onchange = () => { $('dest').value = $('dischi').value; cambiaDestinazione(); };
 $('dest').onchange = cambiaDestinazione;
@@ -637,7 +889,7 @@ addEventListener('beforeunload', e => { if (occupato) e.preventDefault(); });
   try {
     const dischi = await api('drives');
     $('dischi').replaceChildren(...dischi.map(x => el('option', {value: x.percorso, textContent: x.nome})));
-    $('dest').value = dischi[0].percorso;
+    $('dest').value = (await api('dest')).dest;
   } catch (e) { errore(e.message); }
   leggi();
 })();

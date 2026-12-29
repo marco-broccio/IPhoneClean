@@ -2,7 +2,7 @@
 
 Vedi cosa occupa spazio sul tuo iPhone e copia foto e video sul computer o su un disco esterno. Per Windows, senza installare nulla.
 
-**IPhoneClean non cancella nessun file**, né sul telefono né sul computer.
+Dal telefono elimina **solo quando lo chiedi e confermi**, e solo file di cui ha appena verificato la copia. Sul computer non cancella nulla.
 
 ## Avvio
 1. Collega l'iPhone, sbloccalo e tocca **Consenti**.
@@ -11,15 +11,17 @@ Vedi cosa occupa spazio sul tuo iPhone e copia foto e video sul computer o su un
 Si apre una finestra con:
 
 - **Spazio:** memoria libera e quanto occupano video, foto, Live Photo e screenshot.
-- **Galleria:** anteprime per mese o per peso, filtri, "non ancora copiati". Doppio clic per ingrandire.
+- **Galleria:** anteprime per mese o per peso, filtri, "non ancora copiati", selezione di una riga intera. Doppio clic per ingrandire.
 - **Duplicati:** file con la stessa dimensione, con confronto del contenuto per confermarli.
-- **Libera spazio:** cosa conviene togliere, con un elenco da salvare. La cancellazione la fai tu dal telefono.
+- **Libera spazio:** cosa conviene togliere. La cancellazione la fai tu dal telefono.
 - **Trasferimenti:** storico delle copie.
 
-La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovrascrive e conserva la data. Se si interrompe resta un file `.parziale`, che il tentativo successivo riscrive. Storico ed elenchi stanno in `%USERPROFILE%\iPhoneClean-dati`.
+Con dei file selezionati scegli **Elimina** (senza salvare nulla) oppure **Copia su PC ed elimina**. L'eliminazione è definitiva e porta con sé i file collegati (versione modificata, video della Live Photo). Con Foto di iCloud attivo il telefono di solito la rifiuta.
+
+La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovrascrive e conserva la data. Se si interrompe resta un file `.parziale`, che il tentativo successivo riscrive. Lo storico sta in `%USERPROFILE%\iPhoneClean-dati`.
 
 ## Cosa manca
-- Cancellazione e spostamento (rimandati di proposito).
+- La prova dell'eliminazione su un iPhone vero: finora è stata provata solo su file di prova.
 - Spazio occupato dalle singole app: richiede il componente USB di Apple. C'è solo un prototipo in `prototipo/spazio-app`, mai provato su un telefono.
 - Conversione HEIC in JPEG, foto simili, compressione video.
 - Installer, macOS, Linux e Android.
@@ -31,3 +33,17 @@ La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovras
 | `prototipo/` | analisi e copia da riga di comando (`iphone.ps1 info\|media\|copy`) |
 
 `prototipo/spazio-app` usa `pymobiledevice3` (GPL-3.0): solo per le prove.
+
+## Versioni e aggiornamenti
+
+All'avvio l'app controlla l'ultimo rilascio su GitHub e, se è più nuovo, lo scarica in `versioni\X.Y.Z` e apre quello. Non sovrascrive e non cancella la versione precedente. Senza rete parte quella installata. Chi la usa deve scaricare `IPhoneClean.zip` dalla pagina dei rilasci una volta sola. In una copia clonata con git l'aggiornamento è spento.
+
+Per pubblicare una versione (GitHub Actions esegue le prove e crea il rilascio):
+
+```powershell
+git tag v1.0.1
+```
+
+```powershell
+git push origin v1.0.1
+```

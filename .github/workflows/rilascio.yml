@@ -1,0 +1,50 @@
+name: Prove e rilascio
+
+# A ogni push su main e a ogni pull request: prove.
+# A ogni tag vX.Y.Z: prove, poi pubblica il rilascio che l'app scarica all'avvio.
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prove di copia, eliminazione e aggiornamento
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File app\test.ps1
+      - name: Prove di lettura del telefono
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File prototipo\test.ps1
+
+  rilascio:
+    needs: prove
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepara il pacchetto
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Il tag deve essere vX.Y.Z, non $env:GITHUB_REF_NAME" }
+          $versione = $Matches[1]
+          New-Item -ItemType Directory pacchetto\prototipo | Out-Null
+          Copy-Item IPhoneClean.cmd, README.md pacchetto
+          Copy-Item app pacchetto -Recurse
+          Copy-Item prototipo\iphone.ps1 pacchetto\prototipo
+          Set-Content pacchetto\app\versione.txt $versione -Encoding Ascii
+          Compress-Archive -Path pacchetto\* -DestinationPath IPhoneClean.zip
+      - name: Pubblica il rilascio
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME IPhoneClean.zip --title "IPhoneClean $env:GITHUB_REF_NAME" --generate-notes --verify-tag
