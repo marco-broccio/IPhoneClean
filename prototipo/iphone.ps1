@@ -52,22 +52,27 @@ function Get-Storage($Shell) {
     return $memoria
 }
 
+function Get-FolderMedia($Cartella) {
+    $voci = @($Cartella.GetFolder.Items() | Where-Object { -not $_.IsFolder })
+    $nomi = @($voci | ForEach-Object { $_.ExtendedProperty('System.FileName') })
+    for ($j = 0; $j -lt $voci.Count; $j++) {
+        [pscustomobject]@{
+            Percorso  = "$($Cartella.Name)/$($nomi[$j])"
+            Byte      = [long]$voci[$j].ExtendedProperty('System.Size')
+            Data      = $voci[$j].ExtendedProperty('System.DateModified')
+            Categoria = Get-Category $nomi[$j] $nomi
+            Voce      = $voci[$j]
+        }
+    }
+}
+
 function Get-Media($Memoria) {
     $cartelle = @($Memoria.GetFolder.Items() | Where-Object { $_.IsFolder })
     $i = 0
     foreach ($cartella in $cartelle) {
         $i++
         Write-Progress -Activity 'Lettura del telefono' -Status $cartella.Name -PercentComplete (100 * $i / $cartelle.Count)
-        $voci = @($cartella.GetFolder.Items() | Where-Object { -not $_.IsFolder })
-        $nomi = @($voci | ForEach-Object { $_.ExtendedProperty('System.FileName') })
-        for ($j = 0; $j -lt $voci.Count; $j++) {
-            [pscustomobject]@{
-                Percorso  = "$($cartella.Name)/$($nomi[$j])"
-                Byte      = [long]$voci[$j].ExtendedProperty('System.Size')
-                Data      = $voci[$j].ExtendedProperty('System.DateModified')
-                Categoria = Get-Category $nomi[$j] $nomi
-            }
-        }
+        Get-FolderMedia $cartella
     }
     Write-Progress -Activity 'Lettura del telefono' -Completed
 }
@@ -89,59 +94,27 @@ function Show-Report($Elenco) {
     "`nFile con dimensione identica a un altro (possibili duplicati, da verificare): {0}" -f ($doppi | Measure-Object Count -Sum).Sum
 }
 
-# La copia di Windows e' asincrona: aspetta che il file sia completo e libero.
-function Copy-FromPhone($Shell, $Voce, [string]$Nome, [long]$Byte, [string]$Cartella) {
-    New-Item -ItemType Directory -Force $Cartella | Out-Null
-    $Shell.NameSpace($Cartella).CopyHere($Voce, 16)
-    $arrivo = Join-Path $Cartella $Nome
-    $limite = (Get-Date).AddSeconds(120 + $Byte / 5e6)
-    while ((Get-Date) -lt $limite) {
-        if ((Test-Path -LiteralPath $arrivo) -and (Get-Item -LiteralPath $arrivo).Length -eq $Byte) {
-            try { [IO.File]::Open($arrivo, 'Open', 'Read', 'None').Dispose(); return $arrivo } catch { }
-        }
-        Start-Sleep -Milliseconds 500
-    }
-    throw 'Copia non completata (interrotta, annullata o troppo lenta).'
-}
-
 function Copy-Verified($Shell, $Memoria, [string]$Percorso, [string]$Destinazione) {
     $nomeCartella, $nome = $Percorso -split '/', 2
     $cartella = @($Memoria.GetFolder.Items()) | Where-Object { $_.Name -eq $nomeCartella } | Select-Object -First 1
     if (-not $cartella) { throw "Cartella non trovata: $nomeCartella" }
     $voce = @($cartella.GetFolder.Items()) | Where-Object { $_.ExtendedProperty('System.FileName') -eq $nome } | Select-Object -First 1
     if (-not $voce) { throw "File non trovato: $Percorso" }
-    $byte = [long]$voce.ExtendedProperty('System.Size')
-    $data = $voce.ExtendedProperty('System.DateModified')
+    Save-Verified $Shell $voce $Percorso $Destinazione
+}
 
-    New-Item -ItemType Directory -Force $Destinazione | Out-Null
-    $radice = [IO.Path]::GetPathRoot((Resolve-Path $Destinazione).Path)
-    if ((New-Object IO.DriveInfo $radice).AvailableFreeSpace -lt 2 * $byte) {
-        throw "Spazio insufficiente sul computer: servono $(Format-Size (2 * $byte))."
-    }
-
-    $temp = Join-Path $Destinazione ('.temp-' + [guid]::NewGuid().ToString('N'))
-    try {
-        Write-Host "Copia di $Percorso ($(Format-Size $byte))..."
-        $prima = Copy-FromPhone $Shell $voce $nome $byte (Join-Path $temp 'a')
-        Write-Host 'Verifica con una seconda lettura...'
-        $seconda = Copy-FromPhone $Shell $voce $nome $byte (Join-Path $temp 'b')
-        $impronta = (Get-FileHash -LiteralPath $prima).Hash
-        if ($impronta -ne (Get-FileHash -LiteralPath $seconda).Hash) { throw 'Verifica fallita: le due letture sono diverse.' }
-
-        $mese = Join-Path $Destinazione ('{0:yyyy}\{0:MM}' -f $data)
-        New-Item -ItemType Directory -Force $mese | Out-Null
-        $finale = Join-Path $mese $nome
-        if ((Test-Path -LiteralPath $finale) -and (Get-FileHash -LiteralPath $finale).Hash -eq $impronta) {
-            return "Gia' presente e identico: $finale"
-        }
-        $finale = Get-FreePath $finale
-        Move-Item -LiteralPath $prima -Destination $finale
-        (Get-Item -LiteralPath $finale).LastWriteTime = $data
-        return "Copiato e verificato: $finale`nSHA-256: $impronta"
-    }
-    finally {
-        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
-    }
+# La copia verificata e' la stessa dell'app: non cancella nulla.
+function Save-Verified($Shell, $Voce, [string]$Percorso, [string]$Destinazione) {
+    Add-Type -Path (Join-Path $PSScriptRoot '..\app\trasferimento.cs')
+    $nome = ($Percorso -split '/', 2)[1]
+    $byte = [long]$Voce.ExtendedProperty('System.Size')
+    $data = [datetime]$Voce.ExtendedProperty('System.DateModified')
+    Write-Host "Copia di $Percorso ($(Format-Size $byte))..."
+    $copia = New-Object Copia $Voce, $nome, $byte, $data, $Destinazione
+    try { while ($copia.Fase -ne 'fatto') { $copia.Avanza(16MB) } }
+    finally { $copia.Dispose() }
+    if ($copia.GiaPresente) { return "Gia' presente e identico: $($copia.Finale)" }
+    return "Copiato e verificato: $($copia.Finale)`nSHA-256: $($copia.Impronta)"
 }
 
 # Se caricato con il punto (dai test) definisce solo le funzioni.
@@ -163,7 +136,7 @@ try {
         Show-Report $elenco
         New-Item -ItemType Directory -Force $Uscita | Out-Null
         $csv = Join-Path $Uscita 'media.csv'
-        $elenco | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
+        $elenco | Select-Object Percorso, Byte, Data, Categoria | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
         "Elenco completo: $csv"
     }
     else {

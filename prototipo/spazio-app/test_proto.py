@@ -89,10 +89,10 @@ class ProtoTest(unittest.TestCase):
         self.assertEqual(final.name, "IMG_0002 (2).MOV")
         self.assertEqual(old.read_bytes(), b"altro")
 
-    def test_failed_verification_leaves_nothing(self):
+    def test_failed_verification_keeps_only_the_part_file(self):
         with self.assertRaises(p.ProtoError):
             self.copy(FakeAfc(FILES, corrupt_second_read=True))
-        self.assertEqual([f for f in self.dest.rglob("*") if f.is_file()], [])
+        self.assertEqual([f.name for f in self.dest.rglob("*") if f.is_file()], ["IMG_0002.MOV.part"])
 
 
 if __name__ == "__main__":

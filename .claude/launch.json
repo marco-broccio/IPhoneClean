@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "iphoneclean-demo",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "app/server.ps1", "-Demo", "-SenzaFinestra", "-Porta", "8735", "-Chiave", "demo"],
+      "port": 8735
+    }
+  ]
+}

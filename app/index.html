@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPhoneClean</title>
+<style>
+:root{
+  --piano:#f4f4f6; --carta:#fff; --testo:#191919; --tenue:#666; --linea:#e7e7e7; --accento:#257de0;
+  --c-video:#257de0; --c-foto:#f47230; --c-live:#00b894; --c-shot:#f2a600; --c-altro:#ee7fac;
+  --c-sistema:#b4b4bc;
+}
+@media (prefers-color-scheme:dark){:root{
+  --piano:#0b0b0b; --carta:#191919; --testo:#efefef; --tenue:#9c9c9c; --linea:#303030; --accento:#338ced;
+  --c-video:#338ced; --c-foto:#e76624; --c-live:#00a888; --c-shot:#d28e05; --c-altro:#e24d8b;
+  --c-sistema:#55555e;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--piano);color:var(--testo);font:14px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:14px 28px;background:var(--carta);border-bottom:1px solid var(--linea);position:sticky;top:0;z-index:5}
+h1{font-size:18px;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+button,select,input{font:inherit;color:inherit;background:var(--carta);border:1px solid var(--linea);border-radius:10px;padding:7px 14px}
+button{cursor:pointer}
+button[aria-pressed=true],button.primo{background:var(--accento);border-color:var(--accento);color:#fff}
+button:disabled{opacity:.55;cursor:default}
+#avanzamento{margin-left:auto;color:var(--tenue)}
+main{max-width:1200px;margin:0 auto;padding:24px 28px 180px}
+.carta{background:var(--carta);border:1px solid var(--linea);border-radius:18px;padding:22px;margin-bottom:18px}
+.grande{font-size:40px;font-weight:650;letter-spacing:-.02em}
+.tenue{color:var(--tenue)}
+#barra{display:flex;gap:2px;height:26px;margin:16px 0 4px;background:var(--linea);border-radius:6px;overflow:hidden}
+#barra span{min-width:2px}
+.riquadri{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.riquadro{text-align:left;padding:16px;border-radius:16px}
+.riquadro b{display:block;font-size:24px}
+.punto{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+.filtri{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+h2{font-size:15px;margin:22px 0 10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h2::first-letter{text-transform:uppercase}
+h2 button{font-size:12px;font-weight:400;padding:3px 10px}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.file{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--linea);border:3px solid transparent;padding:0}
+.file img{width:100%;height:100%;object-fit:cover;display:block}
+.file small{position:absolute;inset:auto 0 0 0;padding:14px 8px 5px;color:#fff;background:linear-gradient(transparent,#000b);text-align:left}
+.file[aria-pressed=true]{border-color:var(--accento);background:var(--linea);color:inherit}
+.file[aria-pressed=true]::after{content:"\2713";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--accento);color:#fff;line-height:24px}
+.copiato::before{content:"Copiato";position:absolute;top:6px;left:6px;z-index:1;font-size:11px;padding:1px 7px;border-radius:8px;background:#000a;color:#fff}
+#selezione{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(980px,94vw);display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0;box-shadow:0 10px 40px #0005;padding:14px 18px;z-index:6}
+#selezione input{flex:1;min-width:220px}
+#esito{width:100%;white-space:pre-line}
+progress{width:100%;height:8px;accent-color:var(--accento)}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:7px 10px;border-bottom:1px solid var(--linea);word-break:break-all}
+td:first-child,td:last-child{white-space:nowrap}
+#errore{border-color:#dc3c3d}
+dialog{background:var(--carta);color:var(--testo);border:1px solid var(--linea);border-radius:18px;max-width:92vw;max-height:92vh;padding:16px}
+dialog::backdrop{background:#000b}
+dialog img{display:block;max-width:86vw;max-height:74vh;margin-bottom:10px;border-radius:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>IPhoneClean</h1>
+  <nav id="schede">
+    <button data-scheda="spazio" aria-pressed="true">Spazio</button>
+    <button data-scheda="galleria" aria-pressed="false">Galleria</button>
+    <button data-scheda="doppioni" aria-pressed="false">Duplicati</button>
+    <button data-scheda="libera" aria-pressed="false">Libera spazio</button>
+    <button data-scheda="storico" aria-pressed="false">Trasferimenti</button>
+  </nav>
+  <span id="avanzamento" role="status"></span>
+  <button id="rileggi">Rileggi</button>
+</header>
+<main>
+  <div class="carta" id="errore" role="alert" hidden></div>
+  <section id="spazio">
+    <div class="carta">
+      <div class="grande" id="libero">...</div>
+      <div class="tenue" id="occupato">Collegamento all'iPhone...</div>
+      <div id="barra"></div>
+    </div>
+    <div class="riquadri" id="riquadri"></div>
+  </section>
+  <section id="galleria" hidden>
+    <div class="filtri" id="filtri"></div>
+    <div id="elenco"></div>
+    <div id="fondo"></div>
+  </section>
+  <section id="doppioni" hidden></section>
+  <section id="libera" hidden></section>
+  <section id="storico" hidden></section>
+</main>
+<div class="carta" id="selezione" hidden>
+  <b id="quanti"></b>
+  <select id="dischi" aria-label="Disco di destinazione"></select>
+  <input id="dest" aria-label="Cartella di destinazione">
+  <button class="primo" id="copia">Copia sul computer</button>
+  <button id="annulla">Deseleziona</button>
+  <progress id="progresso" max="1" value="0" hidden></progress>
+  <div id="esito" class="tenue" role="status">La copia viene verificata. Sul telefono non viene cancellato nulla.</div>
+</div>
+<dialog id="anteprima">
+  <img id="antimg" alt="">
+  <div id="antinfo"></div>
+  <form method="dialog"><button>Chiudi</button></form>
+</dialog>
+<script>
+const chiave = location.hash.slice(1);
+const CATEGORIE = [
+  ['Video', 'Video', 'video'], ['Foto', 'Foto', 'foto'], ['Live Photo (video)', 'Live Photo', 'live'],
+  ['Screenshot/PNG', 'Screenshot', 'shot'], ['Altro', 'Altri file', 'altro']
+];
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...figli) => { const n = Object.assign(document.createElement(tag), props); n.append(...figli); return n; };
+const peso = b => b >= 1e9 ? (b / 1e9).toLocaleString('it', {maximumFractionDigits: 1}) + ' GB'
+  : b >= 1e6 ? (b / 1e6).toLocaleString('it', {maximumFractionDigits: 1}) + ' MB' : Math.round(b / 1e3) + ' KB';
+const somma = lista => lista.reduce((t, f) => t + f.b, 0);
+const categoria = f => CATEGORIE.some(c => c[0] === f.c) ? f.c : 'Altro';
+const eVideo = f => /\.(mov|mp4|m4v)$/i.test(f.p);
+const radice = f => f.p.replace(/\.[^./]+$/, '').toLowerCase();
+
+let file = [], stato = null, filtro = 'Tutto', ordine = 'data', mostrati = 0, visti = [], giro = 0;
+let occupato = false, fermati = false, presenti = new Set(), impronte = new Map();
+const scelti = new Set();
+
+async function api(percorso, corpo) {
+  const opzioni = {headers: {'X-Chiave': chiave}};
+  if (corpo !== undefined) { opzioni.method = 'POST'; opzioni.body = JSON.stringify(corpo); }
+  let r;
+  try { r = await fetch('/api/' + percorso, opzioni); }
+  catch { throw new Error('Il programma è stato chiuso: riapri IPhoneClean.'); }
+  const dati = await r.json();
+  if (!r.ok) throw new Error(dati.errore);
+  return dati;
+}
+function errore(testo) { $('errore').textContent = testo || ''; $('errore').hidden = !testo; }
+const attiva = () => document.querySelector('#schede [aria-pressed=true]').dataset.scheda;
+
+async function leggi() {
+  if (occupato) return;
+  const mio = ++giro;
+  file = []; stato = null; scelti.clear(); presenti = new Set(); impronte = new Map(); errore(''); aggiorna();
+  $('rileggi').disabled = true;
+  try {
+    stato = await api('status');
+    const cartelle = await api('folders');
+    for (let i = 0; i < cartelle.length && mio === giro; i++) {
+      $('avanzamento').textContent = `Lettura ${i + 1} di ${cartelle.length} cartelle - ${file.length} file`;
+      file.push(...await api('folder?name=' + encodeURIComponent(cartelle[i])));
+      if (attiva() === 'spazio') disegnaSpazio();
+    }
+    $('avanzamento').textContent = `${file.length} file letti${stato.demo ? ' (dati di prova)' : ''}`;
+    await aggiornaPresenti();
+  } catch (e) {
+    errore(e.message); $('avanzamento').textContent = '';
+  }
+  aggiorna();
+  $('rileggi').disabled = false;
+}
+
+async function aggiornaPresenti() {
+  const dest = $('dest').value.trim();
+  if (!dest || !file.length) return;
+  presenti = new Set(await api('present?dest=' + encodeURIComponent(dest)));
+}
+
+// ---------- Spazio ----------
+function disegnaSpazio() {
+  if (!stato) { $('libero').textContent = '...'; $('occupato').textContent = "Collegamento all'iPhone..."; $('barra').replaceChildren(); $('riquadri').replaceChildren(); return; }
+  const usato = stato.capacita - stato.libero;
+  const somme = CATEGORIE.map(([id, nome, colore]) => {
+    const suoi = file.filter(f => categoria(f) === id);
+    return {id, nome, colore, n: suoi.length, b: somma(suoi)};
+  }).filter(s => s.n);
+  const resto = Math.max(0, usato - somme.reduce((t, s) => t + s.b, 0));
+  $('libero').textContent = peso(stato.libero) + ' liberi';
+  $('occupato').textContent = `${peso(usato)} occupati su ${peso(stato.capacita)}`;
+  const parti = [...somme, {nome: 'App, sistema e altro', colore: 'sistema', b: resto}];
+  $('barra').replaceChildren(...parti.map(s => {
+    const n = el('span', {title: `${s.nome}: ${peso(s.b)}`});
+    n.style.cssText = `width:${100 * s.b / stato.capacita}%;background:var(--c-${s.colore})`;
+    return n;
+  }));
+  $('riquadri').replaceChildren(...parti.map(s => {
+    const punto = el('span', {className: 'punto'});
+    punto.style.background = `var(--c-${s.colore})`;
+    const riquadro = el('button', {className: 'riquadro', disabled: !s.id},
+      el('span', {}, punto, s.nome), el('b', {textContent: peso(s.b)}),
+      el('span', {className: 'tenue', textContent: s.id ? `${s.n} file` : "dettaglio non leggibile senza il componente Apple"}));
+    riquadro.onclick = () => apriGalleria(s.id, 'peso');
+    return riquadro;
+  }));
+}
+
+// ---------- Anteprime: poche alla volta, solo quelle visibili ----------
+const coda = []; let inCorso = 0;
+function prossima() {
+  while (inCorso < 2 && coda.length) {
+    const img = coda.shift();
+    if (!img.isConnected) continue;
+    inCorso++;
+    img.onload = img.onerror = () => { inCorso--; prossima(); };
+    img.src = `/api/thumb?k=${chiave}&p=${encodeURIComponent(img.dataset.p)}`;
+  }
+}
+const visibili = new IntersectionObserver(voci => voci.forEach(v => {
+  if (v.isIntersecting) { visibili.unobserve(v.target); coda.push(v.target); prossima(); }
+}), {rootMargin: '200px'});
+
+function casella(f) {
+  const img = el('img', {alt: ''});
+  img.dataset.p = f.p;
+  visibili.observe(img);
+  const b = el('button', {className: 'file' + (presenti.has(f.p) ? ' copiato' : ''), title: `${f.p}\nDoppio clic per ingrandire`}, img,
+    el('small', {textContent: `${peso(f.b)}${eVideo(f) ? ' - video' : ''}`}));
+  b.f = f;
+  b.setAttribute('aria-pressed', scelti.has(f));
+  b.onclick = () => { scelti.has(f) ? scelti.delete(f) : scelti.add(f); segna(); };
+  b.ondblclick = () => {
+    $('antimg').src = `/api/thumb?k=${chiave}&s=grande&p=${encodeURIComponent(f.p)}`;
+    $('antinfo').textContent = `${f.p} - ${peso(f.b)} - ${new Date(f.d).toLocaleString('it')}`;
+    $('anteprima').showModal();
+  };
+  return b;
+}
+function segna() {
+  for (const b of document.querySelectorAll('.file')) b.setAttribute('aria-pressed', scelti.has(b.f));
+  barraSelezione();
+}
+function seleziona(lista) { for (const f of lista) scelti.add(f); segna(); }
+function pulsante(testo, azione, props = {}) { return el('button', {textContent: testo, onclick: azione, ...props}); }
+
+// ---------- Galleria ----------
+const meseDi = f => f.d ? new Date(f.d).toLocaleDateString('it', {month: 'long', year: 'numeric'}) : 'senza data';
+function apriGalleria(nuovoFiltro, nuovoOrdine) { filtro = nuovoFiltro; ordine = nuovoOrdine; scheda('galleria'); }
+
+function disegnaGalleria() {
+  const scelta = (testo, premuto, azione) => { const b = pulsante(testo, azione); b.setAttribute('aria-pressed', premuto); return b; };
+  visti = file.filter(f => filtro === 'Tutto' || (filtro === 'Nuovi' ? !presenti.has(f.p) : categoria(f) === filtro))
+    .sort(ordine === 'peso' ? (a, b) => b.b - a.b : (a, b) => b.d.localeCompare(a.d));
+  $('filtri').replaceChildren(
+    ...[['Tutto', 'Tutto'], ...CATEGORIE, ['Nuovi', 'Non ancora copiati']].map(([id, nome]) => scelta(nome, filtro === id, () => apriGalleria(id, ordine))),
+    el('span', {style: 'flex:1'}),
+    scelta('Per mese', ordine === 'data', () => apriGalleria(filtro, 'data')),
+    scelta('Più pesanti', ordine === 'peso', () => apriGalleria(filtro, 'peso')),
+    pulsante(`Seleziona tutti (${visti.length})`, () => seleziona(visti), {disabled: !visti.length}));
+  $('elenco').replaceChildren(); mostrati = 0;
+  if (!visti.length) $('elenco').append(el('p', {className: 'tenue', textContent: 'Nessun file.'}));
+  altri();
+}
+function altri() {
+  const lotto = visti.slice(mostrati, mostrati + 120);
+  for (const f of lotto) {
+    const titolo = ordine === 'data' ? meseDi(f) : 'Dal più pesante';
+    let gruppo = $('elenco').lastElementChild;
+    if (!gruppo || gruppo.dataset.titolo !== titolo) {
+      const h = el('h2', {}, titolo);
+      if (ordine === 'data') h.append(pulsante('Seleziona il mese', () => seleziona(visti.filter(x => meseDi(x) === titolo))));
+      gruppo = el('div', {}, h, el('div', {className: 'griglia'}));
+      gruppo.dataset.titolo = titolo;
+      $('elenco').append(gruppo);
+    }
+    gruppo.lastElementChild.append(casella(f));
+  }
+  mostrati += lotto.length;
+}
+new IntersectionObserver(v => { if (v[0].isIntersecting && mostrati < visti.length) altri(); }, {rootMargin: '600px'}).observe($('fondo'));
+
+// ---------- Duplicati ----------
+function gruppiStessoPeso() {
+  const perPeso = new Map();
+  for (const f of file) if (categoria(f) !== 'Altro') perPeso.set(f.b, [...(perPeso.get(f.b) || []), f]);
+  return [...perPeso.values()].filter(g => g.length > 1).sort((a, b) => b[0].b - a[0].b);
+}
+// Copie identiche confermate (stessa impronta): tutte tranne la più vecchia.
+function doppioniSuperflui() {
+  const perImpronta = new Map();
+  for (const f of file) if (impronte.has(f.p)) perImpronta.set(impronte.get(f.p), [...(perImpronta.get(impronte.get(f.p)) || []), f]);
+  return [...perImpronta.values()].flatMap(g => g.sort((a, b) => a.d.localeCompare(b.d)).slice(1));
+}
+function disegnaDoppioni() {
+  const gruppi = gruppiStessoPeso();
+  const daLeggere = gruppi.flat().filter(f => !impronte.has(f.p));
+  const testa = el('div', {className: 'carta'},
+    el('p', {textContent: gruppi.length
+      ? `${gruppi.length} gruppi di file con la stessa dimensione. Il confronto del contenuto conferma quali sono davvero identici, senza creare copie.`
+      : 'Nessun file con dimensione identica.'}));
+  if (daLeggere.length) testa.append(pulsante(`Confronta il contenuto (${peso(somma(daLeggere))} da leggere)`, () => confronta(daLeggere), {className: 'primo', disabled: occupato}));
+  if (doppioniSuperflui().length) testa.append(pulsante('Seleziona le copie in più', () => seleziona(doppioniSuperflui())));
+  $('doppioni').replaceChildren(testa, ...gruppi.slice(0, 100).map(g => {
+    const letti = g.every(f => impronte.has(f.p));
+    const uguali = letti && new Set(g.map(f => impronte.get(f.p))).size === 1;
+    const verdetto = !letti ? 'da confrontare' : uguali ? 'identici' : new Set(g.map(f => impronte.get(f.p))).size === g.length ? 'diversi' : 'alcuni identici';
+    return el('div', {}, el('h2', {textContent: `${g.length} file da ${peso(g[0].b)} - ${verdetto}`}), el('div', {className: 'griglia'}, ...g.map(casella)));
+  }));
+}
+
+// ---------- Trasferimenti a passi ----------
+async function trasferisci(corpo, avanzamento) {
+  let r = await api('start', corpo);
+  while (!r.finito) {
+    if (fermati) { await api('stop', {}); throw new Error('Interrotto'); }
+    r = await api('step', {});
+    if (!r.finito) avanzamento(r);
+  }
+  return r;
+}
+function inizia() {
+  occupato = true; fermati = false;
+  $('copia').textContent = 'Interrompi'; $('rileggi').disabled = true; $('progresso').hidden = false;
+  $('selezione').hidden = false;
+}
+function termina(testo) {
+  occupato = false;
+  $('copia').textContent = 'Copia sul computer'; $('rileggi').disabled = false; $('progresso').hidden = true;
+  $('esito').textContent = testo;
+}
+const nomiFase = {copia: 'Copia', verifica: 'Verifica', confronto: 'Confronto'};
+async function inSerie(lista, preparaCorpo, riuscito) {
+  const falliti = []; let fatti = 0; const totale = somma(lista) || 1; let letti = 0;
+  for (let i = 0; i < lista.length && !fermati; i++) {
+    const f = lista[i];
+    $('quanti').textContent = `${i + 1} di ${lista.length}`;
+    try {
+      const r = await trasferisci(preparaCorpo(f), p => {
+        $('progresso').value = (letti + p.fatti) / totale;
+        $('esito').textContent = `${nomiFase[p.fase]}: ${f.p} (${peso(p.fatti)} di ${peso(p.totale)})`;
+      });
+      riuscito(f, r); fatti++;
+    } catch (e) { if (!fermati) falliti.push(`${f.p}: ${e.message}`); }
+    letti += f.b;
+    $('progresso').value = letti / totale;
+  }
+  return {fatti, falliti};
+}
+
+async function confronta(lista) {
+  if (occupato) return;
+  inizia();
+  const {fatti, falliti} = await inSerie(lista, f => ({tipo: 'impronta', p: f.p}), (f, r) => impronte.set(f.p, r.impronta));
+  termina([`Confrontati ${fatti} file di ${lista.length}.`, ...falliti.slice(0, 5)].join('\n'));
+  aggiorna();
+}
+
+// Una foto scelta porta con sé il video della sua Live Photo.
+function conLive(lista) {
+  const radici = new Set(lista.filter(f => categoria(f) === 'Foto').map(radice));
+  return [...new Set([...lista, ...file.filter(f => categoria(f) === 'Live Photo (video)' && radici.has(radice(f)))])];
+}
+$('copia').onclick = async () => {
+  if (occupato) { fermati = true; $('copia').textContent = 'Mi fermo...'; return; }
+  const dest = $('dest').value.trim();
+  const lista = conLive([...scelti]);
+  inizia();
+  const {fatti, falliti} = await inSerie(lista, f => ({tipo: 'copia', p: f.p, dest}), f => presenti.add(f.p));
+  try { await aggiornaPresenti(); } catch (e) { falliti.push(e.message); }
+  termina([`${fermati ? 'Interrotto. ' : ''}Copiati e verificati ${fatti} di ${lista.length} in ${dest}`, ...falliti.slice(0, 5)].join('\n'));
+  aggiorna();
+};
+
+// ---------- Libera spazio ----------
+function disegnaLibera() {
+  const scheda_ = (titolo, lista, nota) => el('div', {className: 'carta'},
+    el('h2', {textContent: `${titolo}: ${peso(somma(lista))} (${lista.length} file)`}),
+    el('p', {className: 'tenue', textContent: nota}),
+    pulsante('Seleziona per copiarli', () => seleziona(lista), {disabled: !lista.length}), ' ',
+    pulsante('Salva elenco da eliminare', async e => {
+      const esito = e.target.parentElement.querySelector('.salvato');
+      try { esito.textContent = 'Elenco salvato in ' + (await api('list', {percorsi: lista.map(f => f.p)})).file; }
+      catch (x) { errore(x.message); }
+    }, {disabled: !lista.length}),
+    el('p', {className: 'salvato tenue'}));
+  $('libera').replaceChildren(
+    el('div', {className: 'carta'}, el('b', {textContent: 'IPhoneClean non cancella nulla. '}),
+      'Qui vedi cosa conviene togliere: copialo sul computer, poi eliminalo tu dal telefono dall\'app Foto.'),
+    scheda_('Già copiati sul computer', file.filter(f => presenti.has(f.p)), 'Presenti nella cartella di destinazione, con stesso nome e dimensione.'),
+    scheda_('Video oltre 100 MB', file.filter(f => eVideo(f) && f.b > 1e8), 'Pochi file che occupano molto.'),
+    scheda_('Screenshot di oltre 6 mesi', file.filter(f => categoria(f) === 'Screenshot/PNG' && Date.now() - new Date(f.d) > 183 * 864e5), 'Spesso non servono più.'),
+    scheda_('Copie in più di file identici', doppioniSuperflui(), 'Compaiono dopo "Confronta il contenuto" nella scheda Duplicati. La più vecchia resta esclusa.'));
+}
+
+// ---------- Storico ----------
+async function disegnaStorico() {
+  try {
+    const righe = (await api('history')).reverse();
+    $('storico').replaceChildren(righe.length
+      ? el('div', {className: 'carta'}, el('table', {},
+          el('tr', {}, ...['Quando', 'File', 'Copiato in', 'Peso'].map(t => el('th', {textContent: t}))),
+          ...righe.map(r => el('tr', {}, ...[new Date(r.Quando).toLocaleString('it'), r.Origine, r.Destinazione, peso(Number(r.Byte))].map(t => el('td', {textContent: t}))))))
+      : el('p', {className: 'tenue', textContent: 'Nessuna copia finora.'}));
+  } catch (e) { errore(e.message); }
+}
+
+// ---------- Struttura ----------
+function barraSelezione() {
+  $('selezione').hidden = !scelti.size && !occupato && !$('esito').dataset.tieni;
+  if (!occupato) $('quanti').textContent = `${scelti.size} file - ${peso(somma([...scelti]))}`;
+}
+function aggiorna() {
+  ({spazio: disegnaSpazio, galleria: disegnaGalleria, doppioni: disegnaDoppioni, libera: disegnaLibera, storico: disegnaStorico})[attiva()]();
+  barraSelezione();
+}
+function scheda(nome) {
+  for (const b of $('schede').children) b.setAttribute('aria-pressed', b.dataset.scheda === nome);
+  for (const s of document.querySelectorAll('main section')) s.hidden = s.id !== nome;
+  aggiorna();
+  scrollTo(0, 0);
+}
+for (const b of $('schede').children) b.onclick = () => scheda(b.dataset.scheda);
+$('annulla').onclick = () => { scelti.clear(); segna(); };
+$('rileggi').onclick = leggi;
+async function cambiaDestinazione() {
+  try { errore(''); await aggiornaPresenti(); aggiorna(); } catch (e) { errore(e.message); }
+}
+$('dischi').onchange = () => { $('dest').value = $('dischi').value; cambiaDestinazione(); };
+$('dest').onchange = cambiaDestinazione;
+setInterval(() => { if (!occupato) api('ping').catch(e => errore(e.message)); }, 30000);
+addEventListener('beforeunload', e => { if (occupato) e.preventDefault(); });
+
+(async () => {
+  try {
+    const dischi = await api('drives');
+    $('dischi').replaceChildren(...dischi.map(x => el('option', {value: x.percorso, textContent: x.nome})));
+    $('dest').value = dischi[0].percorso;
+  } catch (e) { errore(e.message); }
+  leggi();
+})();
+</script>
+</body>
+</html>

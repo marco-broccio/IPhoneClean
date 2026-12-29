@@ -20,6 +20,5 @@ $file = Join-Path $temp 'IMG_1.MOV'
 Test-Equal 'nome libero' $file (Get-FreePath $file)
 Set-Content $file 'x'
 Test-Equal 'nome occupato' (Join-Path $temp 'IMG_1 (2).MOV') (Get-FreePath $file)
-Remove-Item $temp -Recurse -Force
 
 if ($script:errori) { exit 1 }

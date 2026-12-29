@@ -1,28 +1,33 @@
 # IPhoneClean
 
-Tool per vedere cosa occupa spazio su un iPhone, copiare foto e video sul computer o su un disco esterno e liberare memoria. Prima iPhone, Android in seguito.
+Vedi cosa occupa spazio sul tuo iPhone e copia foto e video sul computer o su un disco esterno. Per Windows, senza installare nulla.
 
-**Principio:** per foto e video l'utente non deve installare nulla.
+**IPhoneClean non cancella nessun file**, né sul telefono né sul computer.
 
-## Stato
-Prototipi per verificare la fattibilità. Nessuna interfaccia grafica.
+## Avvio
+1. Collega l'iPhone, sbloccalo e tocca **Consenti**.
+2. Fai doppio clic su `IPhoneClean.cmd`.
 
-| Cartella | Cosa fa | Richiede |
-|---|---|---|
-| `prototipo/` | foto e video: analisi, copia verificata (Windows) | nulla |
-| `prototipo/spazio-app/` | spazio occupato dalle app (facoltativo, non ancora provato su telefono) | Python e il componente USB di Apple |
+Si apre una finestra con:
 
-## Uso
-Collega l'iPhone, sbloccalo, tocca **Consenti**. Poi, da PowerShell:
+- **Spazio:** memoria libera e quanto occupano video, foto, Live Photo e screenshot.
+- **Galleria:** anteprime per mese o per peso, filtri, "non ancora copiati". Doppio clic per ingrandire.
+- **Duplicati:** file con la stessa dimensione, con confronto del contenuto per confermarli.
+- **Libera spazio:** cosa conviene togliere, con un elenco da salvare. La cancellazione la fai tu dal telefono.
+- **Trasferimenti:** storico delle copie.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File prototipo\iphone.ps1 info
-```
+La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovrascrive e conserva la data. Se si interrompe resta un file `.parziale`, che il tentativo successivo riscrive. Storico ed elenchi stanno in `%USERPROFILE%\iPhoneClean-dati`.
 
-Al posto di `info`: `media` (analisi) o `copy` (copia il file più grande). I risultati finiscono in `%USERPROFILE%\iPhoneProto`.
+## Cosa manca
+- Cancellazione e spostamento (rimandati di proposito).
+- Spazio occupato dalle singole app: richiede il componente USB di Apple. C'è solo un prototipo in `prototipo/spazio-app`, mai provato su un telefono.
+- Conversione HEIC in JPEG, foto simili, compressione video.
+- Installer, macOS, Linux e Android.
 
-## Prossimi passi
-1. Provare la cancellazione su una foto scattata apposta, con Foto di iCloud attivo e non.
-2. App desktop (Tauri) con Home, Galleria, Duplicati e Trasferimenti.
+## Cartelle
+| Cartella | Contenuto |
+|---|---|
+| `app/` | l'applicazione |
+| `prototipo/` | analisi e copia da riga di comando (`iphone.ps1 info\|media\|copy`) |
 
 `prototipo/spazio-app` usa `pymobiledevice3` (GPL-3.0): solo per le prove.

@@ -1,0 +1,263 @@
+# Server locale dell'interfaccia. Ascolta solo su questo computer.
+# Non scrive sul telefono e non cancella nessun file, da nessuna parte.
+param(
+    [int]$Porta = 8734,
+    [switch]$Demo,          # file finti in %TEMP%, senza telefono
+    [switch]$SenzaFinestra, # non apre il browser
+    [string]$Chiave = [guid]::NewGuid().ToString('N')
+)
+$ErrorActionPreference = 'Stop'
+$opzioni = @{ Porta = $Porta; Demo = $Demo; SenzaFinestra = $SenzaFinestra; Chiave = $Chiave }
+. (Join-Path $PSScriptRoot '..\prototipo\iphone.ps1')
+Add-Type -AssemblyName System.Drawing
+Add-Type -Path (Join-Path $PSScriptRoot 'miniature.cs') -ReferencedAssemblies System.Drawing
+Add-Type -Path (Join-Path $PSScriptRoot 'trasferimento.cs')
+
+$shell = New-Object -ComObject Shell.Application
+$voci = @{}      # percorso -> @{ voce; byte; data }
+$cartelle = @{}  # nome -> cartella
+$lavoro = $null  # copia o confronto in corso
+
+$dati = Join-Path $env:USERPROFILE 'iPhoneClean-dati'
+if ($opzioni.Demo) { $dati = Join-Path $env:TEMP 'iPhoneClean-demo' }
+$predefinita = Join-Path $dati 'copie'
+$storico = Join-Path $dati 'storico.csv'
+New-Item -ItemType Directory -Force $dati | Out-Null
+
+# Demo: crea (una volta sola) piccoli file veri, cosi' copia e confronto si provano davvero.
+function New-DemoPhone {
+    $radice = Join-Path $dati 'telefono'
+    foreach ($nome in '202610_a', '202611_a', '202612_a') {
+        $cartella = Join-Path $radice $nome
+        if (Test-Path $cartella) { continue }
+        New-Item -ItemType Directory -Force $cartella | Out-Null
+        $caso = New-Object Random ([int]($nome -replace '\D'))
+        $mese = [datetime]::ParseExact($nome.Substring(0, 6), 'yyyyMM', $null)
+        foreach ($n in 1..30) {
+            $ext = ('HEIC', 'HEIC', 'JPG', 'MOV', 'PNG')[$caso.Next(5)]
+            $byte = if ($ext -eq 'MOV') { $caso.Next(2000, 6000) * 1000 } else { $caso.Next(80, 500) * 1000 }
+            $contenuto = New-Object byte[] $byte
+            $caso.NextBytes($contenuto)
+            if ($n -le 2) { $ext = 'JPG'; $contenuto = [Text.Encoding]::ASCII.GetBytes("doppione $nome" * 9000) }
+            $file = Join-Path $cartella ('IMG_{0:D4}.{1}' -f ($n + [int]$nome.Substring(4, 2) * 100), $ext)
+            [IO.File]::WriteAllBytes($file, $contenuto)
+            (Get-Item $file).LastWriteTime = $mese.AddDays($caso.Next(27)).AddHours($caso.Next(24))
+        }
+    }
+    return $radice
+}
+
+function Get-DemoThumb([string]$Percorso) {
+    $tinta = [Math]::Abs($Percorso.GetHashCode()) % 180
+    $immagine = New-Object Drawing.Bitmap 240, 240
+    $g = [Drawing.Graphics]::FromImage($immagine)
+    $g.Clear([Drawing.Color]::FromArgb(60 + $tinta, 110, 240 - $tinta))
+    $g.Dispose()
+    $flusso = New-Object IO.MemoryStream
+    $immagine.Save($flusso, [Drawing.Imaging.ImageFormat]::Jpeg)
+    $immagine.Dispose()
+    return $flusso.ToArray()
+}
+
+function Get-Status {
+    $cartelle.Clear()
+    $voci.Clear()
+    if ($opzioni.Demo) {
+        foreach ($c in @($shell.NameSpace((New-DemoPhone)).Items())) { $cartelle[$c.Name] = $c }
+        return @{ capacita = 128e9; libero = 21e9; demo = $true }
+    }
+    $memoria = Get-Storage $shell
+    foreach ($c in @($memoria.GetFolder.Items() | Where-Object { $_.IsFolder })) { $cartelle[$c.Name] = $c }
+    return @{
+        capacita = [double]$memoria.ExtendedProperty('System.Capacity')
+        libero   = [double]$memoria.ExtendedProperty('System.FreeSpace')
+    }
+}
+
+function Get-Items([string]$Nome) {
+    if (-not $cartelle.ContainsKey($Nome)) { throw "Cartella non trovata: $Nome" }
+    foreach ($f in (Get-FolderMedia $cartelle[$Nome])) {
+        $voci[$f.Percorso] = @{ voce = $f.Voce; byte = $f.Byte; data = $(if ($f.Data) { $f.Data } else { [datetime]'1980-01-01' }) }
+        $data = if ($f.Data) { $f.Data.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
+        @{ p = $f.Percorso; b = $f.Byte; d = $data; c = $f.Categoria }
+    }
+}
+
+function Get-Drives {
+    $elenco = @(@{ nome = 'Questo computer (cartella utente)'; percorso = $predefinita })
+    if ($opzioni.Demo) { return $elenco }
+    foreach ($d in [IO.DriveInfo]::GetDrives()) {
+        if ($d.IsReady -and $d.DriveType -in 'Removable', 'Fixed') {
+            $elenco += @{ nome = "$($d.Name) $($d.VolumeLabel) - $(Format-Size $d.AvailableFreeSpace) liberi"; percorso = (Join-Path $d.Name 'iPhoneClean') }
+        }
+    }
+    return $elenco
+}
+
+function Assert-Destination([string]$Destinazione) {
+    if ($Destinazione -notmatch '^[A-Za-z]:\\') { throw 'La destinazione deve essere un percorso completo, per esempio D:\Foto.' }
+}
+
+# File gia' presenti nella destinazione: stesso anno, mese, nome e dimensione.
+function Get-Present([string]$Destinazione) {
+    Assert-Destination $Destinazione
+    foreach ($p in $voci.Keys) {
+        $v = $voci[$p]
+        $file = [IO.Path]::Combine($Destinazione, $v.data.ToString('yyyy'), $v.data.ToString('MM'), ($p -split '/', 2)[1])
+        $info = New-Object IO.FileInfo $file
+        if ($info.Exists -and $info.Length -eq $v.byte) { $p }
+    }
+}
+
+function Stop-Job2 {
+    if ($script:lavoro) { $script:lavoro.oggetto.Dispose(); $script:lavoro = $null }
+}
+
+function Get-Voce([string]$Percorso) {
+    if (-not $voci.ContainsKey($Percorso)) { throw 'File sconosciuto: premi Rileggi.' }
+    return $voci[$Percorso]
+}
+
+# tipo: copia (verificata) oppure impronta (solo lettura in memoria).
+function Start-Transfer($Corpo) {
+    Stop-Job2
+    $v = Get-Voce $Corpo.p
+    if ($Corpo.tipo -eq 'copia') {
+        Assert-Destination $Corpo.dest
+        $oggetto = New-Object Copia $v.voce, (($Corpo.p -split '/', 2)[1]), ([long]$v.byte), ([datetime]$v.data), ([string]$Corpo.dest)
+    }
+    else { $oggetto = New-Object Lettore $v.voce }
+    $script:lavoro = @{ tipo = $Corpo.tipo; oggetto = $oggetto; p = $Corpo.p; byte = $v.byte }
+    return @{ finito = $false; fase = $Corpo.tipo; fatti = 0; totale = $v.byte }
+}
+
+function Step-Transfer {
+    if (-not $script:lavoro) { throw 'Nessuna operazione in corso.' }
+    $l = $script:lavoro
+    $o = $l.oggetto
+    try {
+        if ($l.tipo -eq 'copia') {
+            $o.Avanza(16MB)
+            if ($o.Fase -ne 'fatto') { return @{ finito = $false; fase = $o.Fase; fatti = $o.Fatti; totale = $l.byte } }
+            $risposta = @{ finito = $true; file = $o.Finale; presente = $o.GiaPresente }
+            if (-not $o.GiaPresente) {
+                [pscustomobject]@{ Quando = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); Origine = $l.p; Destinazione = $o.Finale; Byte = $l.byte; SHA256 = $o.Impronta } |
+                    Export-Csv -LiteralPath $storico -Append -NoTypeInformation -Encoding UTF8
+            }
+        }
+        else {
+            if (-not $o.Avanza(16MB, $null)) { return @{ finito = $false; fase = 'confronto'; fatti = $o.Fatti; totale = $l.byte } }
+            if ($o.Fatti -ne $l.byte) { throw 'Lettura interrotta: controlla il cavo.' }
+            $risposta = @{ finito = $true; impronta = $o.Impronta() }
+        }
+    }
+    catch { Stop-Job2; throw }
+    Stop-Job2
+    return $risposta
+}
+
+function Get-History {
+    if (Test-Path -LiteralPath $storico) {
+        Import-Csv -LiteralPath $storico | Select-Object -Last 500
+    }
+}
+
+# Elenco dei file che l'utente puo' eliminare a mano dal telefono.
+function Save-List($Corpo) {
+    $file = Get-FreePath (Join-Path $dati ('elenco-{0:yyyy-MM-dd-HHmm}.csv' -f (Get-Date)))
+    $righe = foreach ($p in $Corpo.percorsi) {
+        $v = Get-Voce $p
+        [pscustomobject]@{ File = $p; Data = $v.data; Byte = $v.byte }
+    }
+    $righe | Export-Csv -LiteralPath $file -NoTypeInformation -Encoding UTF8
+    return @{ file = $file }
+}
+
+function Send-Bytes($Risposta, [byte[]]$Byte, [string]$Tipo, [int]$Stato = 200) {
+    $Risposta.StatusCode = $Stato
+    $Risposta.ContentType = $Tipo
+    $Risposta.ContentLength64 = $Byte.Length
+    $Risposta.OutputStream.Write($Byte, 0, $Byte.Length)
+}
+
+function Send-Json($Risposta, $Dati, [int]$Stato = 200) {
+    $json = ConvertTo-Json -InputObject $Dati -Depth 4 -Compress
+    Send-Bytes $Risposta ([Text.Encoding]::UTF8.GetBytes($json)) 'application/json; charset=utf-8' $Stato
+}
+
+function Invoke-Request($Contesto) {
+    $richiesta = $Contesto.Request
+    $risposta = $Contesto.Response
+    $percorso = $richiesta.Url.AbsolutePath
+    $query = @{}
+    foreach ($coppia in $richiesta.Url.Query.TrimStart('?') -split '&') {
+        $k, $v = $coppia -split '=', 2
+        if ($k) { $query[$k] = [Uri]::UnescapeDataString([string]$v) }
+    }
+
+    if ($percorso -eq '/') {
+        Send-Bytes $risposta ([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'index.html'))) 'text/html; charset=utf-8'
+        return
+    }
+    if ($query['k'] -cne $opzioni.Chiave -and $richiesta.Headers['X-Chiave'] -cne $opzioni.Chiave) {
+        Send-Json $risposta @{ errore = 'Accesso negato' } 403
+        return
+    }
+    $corpo = $null
+    if ($richiesta.HttpMethod -eq 'POST') {
+        $lettore = New-Object IO.StreamReader $richiesta.InputStream, ([Text.Encoding]::UTF8)
+        $corpo = $lettore.ReadToEnd() | ConvertFrom-Json
+    }
+    switch ("$($richiesta.HttpMethod) $percorso") {
+        'GET /api/ping' { Send-Json $risposta @{ ok = $true } }
+        'GET /api/status' { Send-Json $risposta (Get-Status) }
+        'GET /api/folders' { Send-Json $risposta @($cartelle.Keys | Sort-Object) }
+        'GET /api/folder' { Send-Json $risposta @(Get-Items $query['name']) }
+        'GET /api/drives' { Send-Json $risposta @(Get-Drives) }
+        'GET /api/present' { Send-Json $risposta @(Get-Present $query['dest']) }
+        'GET /api/history' { Send-Json $risposta @(Get-History) }
+        'GET /api/thumb' {
+            $p = $query['p']
+            if (-not $voci.ContainsKey($p)) { Send-Json $risposta @{ errore = 'Sconosciuto' } 404; return }
+            $lato = if ($query['s'] -eq 'grande') { 1024 } else { 240 }
+            $jpeg = if ($opzioni.Demo) { Get-DemoThumb $p } else { [Miniature]::Jpeg($voci[$p].voce, $lato) }
+            if ($jpeg) { Send-Bytes $risposta $jpeg 'image/jpeg' }
+            else { Send-Json $risposta @{ errore = 'Nessuna anteprima' } 404 }
+        }
+        'POST /api/start' { Send-Json $risposta (Start-Transfer $corpo) }
+        'POST /api/step' { Send-Json $risposta (Step-Transfer) }
+        'POST /api/stop' { Stop-Job2; Send-Json $risposta @{ ok = $true } }
+        'POST /api/list' { Send-Json $risposta (Save-List $corpo) }
+        default { Send-Json $risposta @{ errore = 'Non trovato' } 404 }
+    }
+}
+
+$indirizzo = "http://localhost:$($opzioni.Porta)/"
+$ascolto = New-Object Net.HttpListener
+$ascolto.Prefixes.Add($indirizzo)
+$ascolto.Start()
+$url = "$indirizzo#$($opzioni.Chiave)"
+Write-Host "IPhoneClean aperto su $url  (Ctrl+C per chiudere)"
+if (-not $opzioni.SenzaFinestra) {
+    try { Start-Process msedge "--app=$url" } catch { Start-Process $url }
+}
+
+$ultima = Get-Date
+try {
+    while ($true) {
+        $attesa = $ascolto.GetContextAsync()
+        while (-not $attesa.Wait(500)) {
+            if (((Get-Date) - $ultima).TotalMinutes -gt 10) { return }
+        }
+        $contesto = $attesa.Result
+        try { Invoke-Request $contesto }
+        catch {
+            $messaggio = $_.Exception.GetBaseException().Message
+            Write-Host "ERRORE: $messaggio"
+            try { Send-Json $contesto.Response @{ errore = $messaggio } 500 } catch { }
+        }
+        finally { try { $contesto.Response.Close() } catch { } }
+        $ultima = Get-Date
+    }
+}
+finally { Stop-Job2; $ascolto.Stop() }

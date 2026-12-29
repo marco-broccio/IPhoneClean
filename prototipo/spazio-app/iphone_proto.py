@@ -102,31 +102,31 @@ def free_name(path):
 
 
 async def copy_verified(afc, remote, dest_root):
-    """Copia in dest_root/AAAA/MM, rilegge dal telefono e confronta. Mai sovrascrivere."""
+    """Copia in dest_root/AAAA/MM e rilegge dal telefono. Non sovrascrive e non cancella."""
     info = await afc.stat(remote)
     size, date = info["st_size"], info["st_mtime"]
     folder = dest_root / f"{date:%Y}" / f"{date:%m}"
     folder.mkdir(parents=True, exist_ok=True)
     final = folder / posixpath.basename(remote)
+
+    if final.exists() and final.stat().st_size == size:
+        print("Confronto con il file esistente:")
+        digest = await hash_remote(afc, remote, size)
+        if hash_local(final) == digest:
+            return final, digest, False
+
+    # Se qualcosa va storto il file .part resta al suo posto.
     part = free_name(final.with_name(final.name + ".part"))
+    print("Copia:")
+    with open(part, "wb") as out:
+        copied = await hash_remote(afc, remote, size, out)
+    print("Verifica (seconda lettura dal telefono):")
+    source = await hash_remote(afc, remote, size)
+    if not (copied == source == hash_local(part)):
+        raise ProtoError("Verifica fallita: la copia non coincide con l'originale")
 
-    try:
-        print("Copia:")
-        with open(part, "wb") as out:
-            copied = await hash_remote(afc, remote, size, out)
-        print("Verifica (seconda lettura dal telefono):")
-        source = await hash_remote(afc, remote, size)
-        if not (copied == source == hash_local(part)):
-            raise ProtoError("Verifica fallita: la copia non coincide con l'originale")
-
-        if final.exists() and hash_local(final) == copied:
-            part.unlink()
-            return final, copied, False
-        final = free_name(final)
-        part.rename(final)
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
+    final = free_name(final)
+    part.rename(final)
     os.utime(final, (date.timestamp(), date.timestamp()))
     return final, copied, True
 
