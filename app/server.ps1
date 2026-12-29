@@ -307,6 +307,7 @@ function Invoke-Request($Contesto) {
         'POST /api/step' { Send-Json $risposta (Step-Transfer) }
         # Dopo una lettura fallita Windows restituisce dati sbagliati fino a quando il programma non riparte.
         'POST /api/restart' { $script:riavvia = $true; Send-Json $risposta @{ ok = $true } }
+        'POST /api/esci' { $script:esci = $true; Send-Json $risposta @{ ok = $true } }
         'POST /api/stop' { Stop-Job2; Send-Json $risposta @{ ok = $true } }
         default { Send-Json $risposta @{ errore = 'Non trovato' } 404 }
     }
@@ -324,7 +325,10 @@ if (-not $ascolto) { throw 'Nessuna porta libera: chiudi le altre finestre di IP
 $url = "$indirizzo#$($opzioni.Chiave)"
 Write-Host "IPhoneClean aperto su $url  (Ctrl+C per chiudere)"
 if (-not $opzioni.SenzaFinestra) {
-    try { Start-Process msedge "--app=$url" } catch { Start-Process $url }
+    # La finestra propria, se c'e' (client\crea.ps1); altrimenti Edge senza barra degli indirizzi.
+    $finestra = Join-Path $PSScriptRoot 'client\IPhoneClean.exe'
+    if (Test-Path -LiteralPath $finestra) { Start-Process $finestra "`"$url`"" }
+    else { try { Start-Process msedge "--app=$url" } catch { Start-Process $url } }
 }
 
 $ultima = Get-Date
@@ -343,7 +347,7 @@ try {
         }
         finally { try { $contesto.Response.Close() } catch { } }
         $ultima = Get-Date
-        if ($riavvia) { break }
+        if ($riavvia -or $esci) { break }
     }
 }
 finally { Stop-Job2; $ascolto.Close() }

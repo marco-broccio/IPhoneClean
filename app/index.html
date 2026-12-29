@@ -124,6 +124,13 @@ h2 button{font-size:12px;font-weight:400;padding:4px 11px}
 #progresso{width:100%;height:10px;border-radius:999px;background:var(--linea);overflow:hidden}
 #progresso b{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#12c3b0,#5b5bf0,#d44bd0,#12c3b0);background-size:220% 100%;animation:luccica 1.6s linear infinite;transition:width .3s}
 
+/* Riquadro di caricamento: informa senza coprire ne' bloccare nulla. */
+#caricamento{position:fixed;right:16px;bottom:16px;z-index:7;width:min(340px,calc(100% - 32px));display:grid;grid-template-columns:34px 1fr;gap:4px 14px;padding:14px 18px;pointer-events:none;animation:zoom .35s both}
+#caricamento i{grid-row:span 3;align-self:center;width:34px;height:34px;border-radius:50%;border:4px solid var(--linea);border-top-color:var(--accento);animation:gira .8s linear infinite}
+#caricamento progress{grid-column:1/-1;width:100%;height:6px;margin-top:6px;accent-color:var(--accento)}
+#selezione:not([hidden])~#caricamento{top:90px;bottom:auto}
+@keyframes gira{to{transform:rotate(360deg)}}
+
 table{width:100%;border-collapse:collapse}
 td,th{text-align:left;padding:9px 12px;border-bottom:1px solid var(--linea);word-break:break-all}
 tbody tr{transition:background .2s}
@@ -203,6 +210,13 @@ dialog img{display:block;min-width:min(420px,80vw);max-width:86vw;max-height:70v
   <div id="progresso" hidden><b></b></div>
   <div id="esito" class="tenue" role="status">&quot;Elimina&quot; toglie dal telefono senza salvare. &quot;Copia su PC ed elimina&quot; prima salva e controlla la copia.</div>
 </div>
+<div class="vetro" id="caricamento" role="status" hidden>
+  <i aria-hidden="true"></i>
+  <b id="caricaTitolo"></b>
+  <span id="caricaDettaglio"></span>
+  <span id="caricaTotale" class="tenue"></span>
+  <progress id="caricaBarra" max="1" aria-label="Avanzamento della lettura"></progress>
+</div>
 <dialog id="conferma" class="vetro">
   <h2 id="confermaTitolo">Eliminare dal telefono?</h2>
   <p id="confermaTesto"></p>
@@ -276,6 +290,19 @@ function conta(nodo, valore, formato) {
   setTimeout(() => { nodo.textContent = nodo.formato(nodo.valore); }, 1100);
 }
 
+// Le cartelle del telefono si chiamano AAAAMM_x: si mostra il mese.
+function nomeCartella(nome) {
+  const m = /^(\d{4})(0[1-9]|1[0-2])/.exec(nome);
+  return m ? new Date(m[1], m[2] - 1).toLocaleDateString('it-IT', {month: 'long', year: 'numeric'}) : nome;
+}
+function caricamento(titolo, dettaglio = '', frazione) {
+  $('caricamento').hidden = !titolo;
+  $('caricaTitolo').textContent = titolo;
+  $('caricaDettaglio').textContent = dettaglio;
+  $('caricaTotale').textContent = file.length ? `${file.length} file trovati finora (${peso(somma(file))})` : '';
+  if (frazione === undefined) $('caricaBarra').removeAttribute('value'); else $('caricaBarra').value = frazione;
+}
+
 async function leggi() {
   if (occupato) return;
   const mio = ++giro;
@@ -284,20 +311,24 @@ async function leggi() {
   $('rileggi').disabled = true;
   scansione(.03);
   try {
+    caricamento("Cerco l'iPhone...", 'Tienilo collegato e sbloccato.');
     stato = await api('status');
     $('versione').textContent = stato.versione ? 'v' + stato.versione : '';
     const cartelle = await api('folders');
     for (let i = 0; i < cartelle.length && mio === giro; i++) {
       $('avanzamento').textContent = `Lettura ${i + 1} di ${cartelle.length} cartelle - ${file.length} file`;
+      caricamento("Leggo l'iPhone", `Foto e video di ${nomeCartella(cartelle[i])} (cartella ${i + 1} di ${cartelle.length})`, i / cartelle.length);
       file.push(...await api('folder?name=' + encodeURIComponent(cartelle[i])));
       scansione((i + 1) / cartelle.length);
       if (attiva() === 'spazio') disegnaSpazio();
     }
     $('avanzamento').textContent = `${file.length} file letti${stato.demo ? ' (dati di prova)' : ''}`;
+    caricamento('Quasi finito', 'Controllo cosa hai gi\u00e0 copiato sul computer.', 1);
     await aggiornaPresenti();
   } catch (e) {
     errore(e.message); $('avanzamento').textContent = '';
   }
+  caricamento('');
   scansione(1);
   aggiorna();
   $('rileggi').disabled = false;

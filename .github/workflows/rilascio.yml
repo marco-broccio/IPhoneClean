@@ -22,6 +22,9 @@ jobs:
       - name: Prove di lettura del telefono
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File prototipo\test.ps1
+      - name: Compila la finestra
+        shell: powershell
+        run: .\client\crea.ps1
 
   rilascio:
     needs: prove
@@ -41,6 +44,7 @@ jobs:
           Copy-Item IPhoneClean.cmd, README.md pacchetto
           Copy-Item app pacchetto -Recurse
           Copy-Item prototipo\iphone.ps1 pacchetto\prototipo
+          .\client\crea.ps1 -Cartella pacchetto\app\client
           Set-Content pacchetto\app\versione.txt $versione -Encoding Ascii
           Compress-Archive -Path pacchetto\* -DestinationPath IPhoneClean.zip
           .\installa\crea.ps1 -Zip IPhoneClean.zip -Versione $versione -Uscita IPhoneClean-Installa.exe

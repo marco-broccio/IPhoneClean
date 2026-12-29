@@ -10,7 +10,7 @@ Dal telefono elimina **solo quando lo chiedi e confermi**, e solo file di cui ha
 
 Per installarla scarica `IPhoneClean-Installa.exe` dalla [pagina dei rilasci](https://github.com/marco-broccio/IPhoneClean/releases/latest). L'eseguibile non è firmato: se Windows mostra "PC protetto", scegli **Ulteriori informazioni** e poi **Esegui comunque**. Si installa in `%LOCALAPPDATA%\Programs\IPhoneClean`; per toglierla elimina quella cartella e i due collegamenti. In alternativa estrai `IPhoneClean.zip` e avvia `IPhoneClean.cmd`.
 
-Si apre una finestra con:
+Si apre la finestra dell'app (da una copia del codice serve prima `.\client\crea.ps1`, altrimenti si apre in Edge) con:
 
 - **Spazio:** memoria libera e quanto occupano video, foto, Live Photo e screenshot.
 - **Galleria:** anteprime per mese o per peso, filtri, "non ancora copiati", selezione di una riga intera. Doppio clic per ingrandire.
@@ -32,6 +32,8 @@ La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovras
 | Cartella | Contenuto |
 |---|---|
 | `app/` | l'applicazione |
+| `client/` | la finestra propria dell'app (WebView2) |
+| `installa/` | l'installatore |
 | `prototipo/` | analisi e copia da riga di comando (`iphone.ps1 info\|media\|copy`) |
 
 `prototipo/spazio-app` usa `pymobiledevice3` (GPL-3.0): solo per le prove.

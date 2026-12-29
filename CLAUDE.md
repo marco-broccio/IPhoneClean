@@ -64,7 +64,7 @@ Because the server handles one request at a time, long work is split by the clie
 
 `app/trasferimento.cs` streams a shell item (`BHID_Stream`), so content can be hashed without writing anything. `Copia` copies to `.parziale`, re-reads the source to verify, then renames to a free name under `YYYY\MM`. `app/miniature.cs` gets thumbnails from the Windows shell. `server.ps1` dot-sources `prototipo/iphone.ps1` for scanning and categorization, so changes there affect the app.
 
-Releases: pushing a `vX.Y.Z` tag runs `.github/workflows/rilascio.yml`, which publishes `IPhoneClean.zip` and `IPhoneClean-Installa.exe` (`installa/crea.ps1`, the zip embedded in a C# installer) and stamps `app/versione.txt` from the tag. `IPhoneClean.cmd` starts `app/aggiorna.ps1`, which installs newer releases side by side in `versioni/` (skipped when `.git` exists) and launches the newest. A new runtime file must be inside `app/` or be added to the workflow's packaging step.
+Releases: pushing a `vX.Y.Z` tag runs `.github/workflows/rilascio.yml`, which publishes `IPhoneClean.zip` and `IPhoneClean-Installa.exe` (`installa/crea.ps1`, the zip embedded in a C# installer) and stamps `app/versione.txt` from the tag. `IPhoneClean.cmd` starts `app/aggiorna.ps1`, which installs newer releases side by side in `versioni/` (skipped when `.git` exists) and launches the newest. The app's own window is `client/Finestra.cs` (WebView2), built by `client/crea.ps1` into the ignored `app/client/`; without it `server.ps1` falls back to Edge. A new runtime file must be inside `app/` or be added to the workflow's packaging step.
 
 Phone quirks:
 

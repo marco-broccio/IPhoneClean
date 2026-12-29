@@ -31,12 +31,12 @@ static class Installa
         {
             Scompatta(cartella, versione);
             if (prova != null) return 0;
-            string avvio = Path.Combine(cartella, "app", "aggiorna.ps1");
-            string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            string opzioni = "-NoProfile -ExecutionPolicy Bypass -File \"" + avvio + "\"";
-            Collega(Environment.SpecialFolder.Programs, powershell, opzioni, cartella);
-            Collega(Environment.SpecialFolder.DesktopDirectory, powershell, opzioni, cartella);
-            Process.Start(new ProcessStartInfo(powershell, opzioni) { WindowStyle = ProcessWindowStyle.Minimized });
+            // La finestra propria: in app\client, oppure nella versione appena aggiunta accanto.
+            string finestra = Path.Combine(cartella, @"app\client\IPhoneClean.exe");
+            if (!File.Exists(finestra)) finestra = Path.Combine(cartella, "versioni", versione, @"app\client\IPhoneClean.exe");
+            Collega(Environment.SpecialFolder.Programs, finestra, cartella);
+            Collega(Environment.SpecialFolder.DesktopDirectory, finestra, cartella);
+            Process.Start(finestra);
             return 0;
         }
         catch (Exception e)
@@ -74,15 +74,15 @@ static class Installa
         return File.Exists(file) ? File.ReadAllText(file).Trim() : "";
     }
 
-    static void Collega(Environment.SpecialFolder dove, string programma, string opzioni, string cartella)
+    static void Collega(Environment.SpecialFolder dove, string programma, string cartella)
     {
         object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         string file = Path.Combine(Environment.GetFolderPath(dove), Nome + ".lnk");
         object collegamento = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { file });
         Imposta(collegamento, "TargetPath", programma);
-        Imposta(collegamento, "Arguments", opzioni);
+        Imposta(collegamento, "Arguments", "");   // un collegamento precedente poteva averne
         Imposta(collegamento, "WorkingDirectory", cartella);
-        Imposta(collegamento, "WindowStyle", 7);   // ridotta a icona
+        Imposta(collegamento, "WindowStyle", 1);
         collegamento.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, collegamento, null);
     }
 
