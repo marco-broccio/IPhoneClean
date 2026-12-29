@@ -69,13 +69,15 @@ function Publish-Fake([string]$Impronta) {
     Set-Content "$prova\ultima.json" (ConvertTo-Json @{ tag_name = 'v1.2.0'; assets = @($asset) } -Depth 4)
 }
 function Get-Launched { & (Join-Path $PSScriptRoot 'aggiorna.ps1') -Radice $installata -Api ([uri]"$prova\ultima.json").AbsoluteUri -SoloControllo }
+# Windows puo' restituire il percorso breve o lungo di %TEMP%: si confronta la parte dopo la cartella di prova.
+function Get-Tail([string]$Percorso) { $Percorso -replace '^.*\\iPhoneClean-agg-[0-9a-f]+\\', '' }
 Publish-Fake ('0' * 64)
-Test-Equal 'impronta sbagliata: resta la vecchia' "$installata\app\server.ps1" (Get-Launched)
+Test-Equal 'impronta sbagliata: resta la vecchia' 'installata\app\server.ps1' (Get-Tail (Get-Launched))
 Start-Sleep 1
 Publish-Fake (Get-FileHash "$prova\IPhoneClean.zip").Hash
-Test-Equal 'apre la versione nuova' "$installata\versioni\1.2.0\app\server.ps1" (Get-Launched)
+Test-Equal 'apre la versione nuova' 'installata\versioni\1.2.0\app\server.ps1' (Get-Tail (Get-Launched))
 Test-Equal 'la vecchia non viene toccata' '1.0.0' (Get-Content "$installata\app\versione.txt")
 $senzaRete = & (Join-Path $PSScriptRoot 'aggiorna.ps1') -Radice $installata -Api ([uri]"$prova\manca.json").AbsoluteUri -SoloControllo
-Test-Equal 'senza rete apre quella che ha' "$installata\versioni\1.2.0\app\server.ps1" $senzaRete
+Test-Equal 'senza rete apre quella che ha' 'installata\versioni\1.2.0\app\server.ps1' (Get-Tail $senzaRete)
 
 if ($script:errori) { exit 1 }
