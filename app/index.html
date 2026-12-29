@@ -652,7 +652,11 @@ async function conRipresa(lista, azione) {
       if (fermati || !inLettura || !erroreDiLettura(e.message)) throw e;
       $('esito').textContent = `Non riesco a leggere ${inLettura.p}: ricollego il telefono...`;
       await riavvia();
-      if (tentativo > 1) return inLettura;
+      if (tentativo > 1) {
+        // Se non risponde il telefono, la colpa non e' del file: ci si ferma senza segnarlo come illeggibile.
+        if (telefonoAssente(e.message)) throw new Error('il telefono non risponde.');
+        return inLettura;
+      }
     }
   }
 }
@@ -738,6 +742,7 @@ let daEliminare = [];  // gruppi mostrati nella conferma: si elimina esattamente
 let senzaCopia = false;
 const illeggibili = new Set(); // file che il telefono non ha lasciato leggere: si saltano
 const erroreDiLettura = testo => /Lettura interrotta|HRESULT|dispositivo/i.test(testo);
+const telefonoAssente = testo => /0x80070141/i.test(testo);  // telefono bloccato o scollegato
 function chiediEliminazione(senza) {
   if (occupato || !scelti.size) return;
   senzaCopia = senza;
@@ -805,7 +810,7 @@ $('si').onclick = async () => {
       illeggibili.add(rotto.p); saltati.push(rotto.p); letti = base + somma(gruppo);
       if (++diFila >= 10) { falliti.push('Mi sono fermato: 10 file di fila non si leggono. Controlla il cavo e che l\'iPhone sia sbloccato, poi premi Rileggi.'); break; }
     } catch (e) {
-      if (!fermati) falliti.push(`Mi sono fermato: ${e.message} Controlla il cavo e che l'iPhone sia sbloccato, poi premi Rileggi.`);
+      if (!fermati) falliti.push(`Mi sono fermato: ${e.message} Sblocca l'iPhone (o stacca e ricollega il cavo), poi premi Rileggi.`);
       break;
     }
   }
