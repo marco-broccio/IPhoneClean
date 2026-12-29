@@ -286,7 +286,7 @@ function Invoke-Request($Contesto) {
         'GET /api/ping' { Send-Json $risposta @{ ok = $true } }
         'GET /api/dest' { Send-Json $risposta @{ dest = (Get-Destination) } }
         'POST /api/dest' { Send-Json $risposta (Save-Destination $corpo) }
-        'GET /api/status' { $s = Get-Status; $s.eliminati = Get-Deleted; $s.versione = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'versione.txt') -TotalCount 1); Send-Json $risposta $s }
+        'GET /api/status' { $s = Get-Status; $s.eliminati = Get-Deleted; $s.versione = ([string](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'versione.txt') -TotalCount 1)).Trim(); Send-Json $risposta $s }
         'GET /api/folders' { Send-Json $risposta @($cartelle.Keys | Sort-Object) }
         'GET /api/folder' { Send-Json $risposta @(Get-Items $query['name']) }
         'GET /api/space' { $s = Get-Space; $s.eliminati = Get-Deleted; Send-Json $risposta $s }

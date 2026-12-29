@@ -768,8 +768,8 @@ $('si').onclick = async () => {
   const dest = $('dest').value.trim();
   const gruppi = daEliminare;
   const totale = somma(gruppi.flat()) || 1, falliti = [], tolti = new Set();
-  const saltati = [];
-  let letti = 0, diFila = 0;
+  const saltati = [], rifiutati = [];
+  let letti = 0, diFila = 0, rifiutiDiFila = 0;
   inizia();
   for (let i = 0; i < gruppi.length && !fermati; i++) {
     const gruppo = gruppi[i], base = letti;
@@ -794,10 +794,13 @@ $('si').onclick = async () => {
         for (const p of r.eliminati) tolti.add(p);
         rifiutato = r.rifiutato;
       });
+      // Un rifiuto isolato si salta; tanti di fila vogliono dire che il telefono blocca tutto.
       if (rifiutato) {
-        falliti.push(`Il telefono non ha permesso di eliminare ${rifiutato}. Mi fermo: con Foto di iCloud attivo l'eliminazione dal cavo è di solito bloccata.`);
-        break;
+        rifiutati.push(rifiutato);
+        if (++rifiutiDiFila >= 10) { falliti.push('Mi sono fermato: il telefono rifiuta di eliminare. Con Foto di iCloud attivo l\'eliminazione dal cavo è di solito bloccata.'); break; }
+        continue;
       }
+      rifiutiDiFila = 0;
       if (!rotto) { diFila = 0; continue; }
       illeggibili.add(rotto.p); saltati.push(rotto.p); letti = base + somma(gruppo);
       if (++diFila >= 10) { falliti.push('Mi sono fermato: 10 file di fila non si leggono. Controlla il cavo e che l\'iPhone sia sbloccato, poi premi Rileggi.'); break; }
@@ -807,6 +810,7 @@ $('si').onclick = async () => {
     }
   }
   try { await ricarica(file.filter(f => !tolti.has(f.p))); } catch (e) { falliti.push(e.message); }
+  if (rifiutati.length) falliti.unshift(`Il telefono non ha permesso di eliminare ${rifiutati.length} file: ${rifiutati.slice(0, 3).join(', ')}${rifiutati.length > 3 ? '...' : ''}`);
   if (saltati.length) falliti.unshift(`${saltati.length} file non si leggono e sono rimasti sul telefono: ${saltati.slice(0, 3).join(', ')}${saltati.length > 3 ? '...' : ''}`);
   const spazio = somma(file.filter(f => tolti.has(f.p)));
   file = file.filter(f => !tolti.has(f.p));
