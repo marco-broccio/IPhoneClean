@@ -18,7 +18,7 @@ Si apre la finestra dell'app (da una copia del codice serve prima `.\client\crea
 - **Libera spazio:** cosa conviene togliere. La cancellazione la fai tu dal telefono.
 - **Trasferimenti:** storico delle copie.
 
-Con dei file selezionati scegli **Elimina** (senza salvare nulla) oppure **Copia su PC ed elimina**. L'eliminazione è definitiva e porta con sé i file collegati (versione modificata, video della Live Photo). Con Foto di iCloud attivo il telefono di solito la rifiuta.
+Con dei file selezionati scegli **Copia su PC** (sul telefono resta tutto), **Copia su PC ed elimina** oppure **Elimina** (senza salvare nulla). Anche la copia comprende i file collegati. L'eliminazione è definitiva e porta con sé i file collegati (versione modificata, video della Live Photo). Con Foto di iCloud attivo il telefono di solito la rifiuta.
 
 La copia va in `AAAA\MM`, viene riletta dal telefono per verificarla, non sovrascrive e conserva la data. Se si interrompe resta un file `.parziale`, che il tentativo successivo riscrive. Lo storico sta in `%USERPROFILE%\iPhoneClean-dati`.
 

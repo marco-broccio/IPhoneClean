@@ -72,13 +72,34 @@ function Get-FolderMedia($Cartella) {
     }
 }
 
+# Come Get-FolderMedia, ma controlla di aver letto tutto: riconta i file e riprova se manca qualcosa.
+function Get-CompleteMedia($Cartella, [int]$PausaMs = 500) {
+    for ($tentativo = 1; $tentativo -le 4; $tentativo++) {
+        if ($tentativo -gt 1) { Start-Sleep -Milliseconds $PausaMs }
+        $letti = @(Get-FolderMedia $Cartella)
+        $attesi = @($Cartella.GetFolder.Items() | Where-Object { -not $_.IsFolder }).Count
+        $completa = $letti.Count -eq $attesi -and -not @($letti | Where-Object { $_.Percorso.EndsWith('/') }).Count
+        # Un peso a zero puo' essere una lettura mancata: si riprova, ma alla fine il file si tiene.
+        if ($completa -and ($tentativo -ge 3 -or -not @($letti | Where-Object { $_.Byte -le 0 }).Count)) { return $letti }
+    }
+    throw "Cartella $($Cartella.Name) letta solo in parte ($($letti.Count) file su $attesi)."
+}
+
+# Le cartelle con foto e video. Alcune versioni di iOS le mettono dentro DCIM.
+function Get-MediaFolders($Memoria) {
+    foreach ($c in @($Memoria.GetFolder.Items() | Where-Object { $_.IsFolder })) {
+        if ($c.Name -eq 'DCIM') { $c.GetFolder.Items() | Where-Object { $_.IsFolder } }
+        else { $c }
+    }
+}
+
 function Get-Media($Memoria) {
-    $cartelle = @($Memoria.GetFolder.Items() | Where-Object { $_.IsFolder })
+    $cartelle = @(Get-MediaFolders $Memoria)
     $i = 0
     foreach ($cartella in $cartelle) {
         $i++
         Write-Progress -Activity 'Lettura del telefono' -Status $cartella.Name -PercentComplete (100 * $i / $cartelle.Count)
-        Get-FolderMedia $cartella
+        Get-CompleteMedia $cartella
     }
     Write-Progress -Activity 'Lettura del telefono' -Completed
 }

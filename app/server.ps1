@@ -73,16 +73,27 @@ function Get-Status {
         return @{ capacita = 128e9; libero = 21e9; demo = $true }
     }
     $memoria = Get-Storage $shell
-    foreach ($c in @($memoria.GetFolder.Items() | Where-Object { $_.IsFolder })) { $cartelle[$c.Name] = $c }
+    foreach ($c in @(Get-MediaFolders $memoria)) { $cartelle[$c.Name] = $c }
     return @{
         capacita = [double]$memoria.ExtendedProperty('System.Capacity')
         libero   = [double]$memoria.ExtendedProperty('System.FreeSpace')
     }
 }
 
+# Ricontrolla l'elenco delle cartelle: il telefono puo' mostrarne altre a lettura gia' iniziata.
+function Update-Folders {
+    if ($opzioni.Demo) { return }
+    foreach ($c in @(Get-MediaFolders (Get-Storage $shell))) {
+        if (-not $cartelle.ContainsKey($c.Name)) { $cartelle[$c.Name] = $c }
+    }
+}
+
 function Get-Items([string]$Nome) {
     if (-not $cartelle.ContainsKey($Nome)) { throw "Cartella non trovata: $Nome" }
-    foreach ($f in (Get-FolderMedia $cartelle[$Nome])) {
+    $letti = @(Get-CompleteMedia $cartelle[$Nome])
+    # Un telefono che si blocca mostra cartelle vuote: Get-Storage in quel caso da' errore.
+    if (-not $letti.Count -and -not $opzioni.Demo) { Get-Storage $shell | Out-Null }
+    foreach ($f in $letti) {
         $voci[$f.Percorso] = @{ voce = $f.Voce; byte = $f.Byte; data = $(if ($f.Data) { $f.Data } else { [datetime]'1980-01-01' }) }
         $data = if ($f.Data) { $f.Data.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' }
         @{ p = $f.Percorso; b = $f.Byte; d = $data; c = $f.Categoria }
@@ -287,7 +298,7 @@ function Invoke-Request($Contesto) {
         'GET /api/dest' { Send-Json $risposta @{ dest = (Get-Destination) } }
         'POST /api/dest' { Send-Json $risposta (Save-Destination $corpo) }
         'GET /api/status' { $s = Get-Status; $s.eliminati = Get-Deleted; $s.versione = ([string](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'versione.txt') -TotalCount 1)).Trim(); Send-Json $risposta $s }
-        'GET /api/folders' { Send-Json $risposta @($cartelle.Keys | Sort-Object) }
+        'GET /api/folders' { if ($query['ricontrolla']) { Update-Folders }; Send-Json $risposta @($cartelle.Keys | Sort-Object) }
         'GET /api/folder' { Send-Json $risposta @(Get-Items $query['name']) }
         'GET /api/space' { $s = Get-Space; $s.eliminati = Get-Deleted; Send-Json $risposta $s }
         'POST /api/delete' { Send-Json $risposta (Remove-FromPhone $corpo) }

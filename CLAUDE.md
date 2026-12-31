@@ -56,11 +56,11 @@ Demo mode creates real small files in `%TEMP%\iPhoneClean-demo` and runs them th
 
 Because the server handles one request at a time, long work is split by the client:
 
-- The scan is one request per phone folder, which gives progress.
+- The scan is one request per phone folder, which gives progress. `Get-CompleteMedia` recounts each folder; `leggiCartella` waits for the phone or restarts the server and retries, and folders that still fail are listed to the user, never skipped silently. Copy, delete, compare and video are blocked until the scan ends, because the scan may restart the server.
 - Copy and content hashing are jobs: `/api/start`, then repeated `/api/step` calls of 16 MB, then `/api/stop` to cancel. Only one job exists at a time.
 - Thumbnails are loaded two at a time, only when visible.
 
-"Copia su PC ed elimina" is driven by the client: for each group (`gruppiCollegati`: original, edited `IMG_E` version, Live video, `.AAE`) it copies every file, then asks the server to delete the group with `app/eliminazione.cs` (`IFileOperation`). A `DeleteItem` argument typed as plain `object` crashes the process with an access violation.
+"Copia su PC" and "Copia su PC ed elimina" share `esegui` in the client. Copy only handles each file on its own and never calls `/api/delete`. With deletion, for each group (`gruppiCollegati`: original, edited `IMG_E` version, Live video, `.AAE`) it copies every file, then asks the server to delete the group with `app/eliminazione.cs` (`IFileOperation`). A `DeleteItem` argument typed as plain `object` crashes the process with an access violation.
 
 `app/trasferimento.cs` streams a shell item (`BHID_Stream`), so content can be hashed without writing anything. `Copia` copies to `.parziale`, re-reads the source to verify, then renames to a free name under `YYYY\MM`. `app/miniature.cs` gets thumbnails from the Windows shell. `server.ps1` dot-sources `prototipo/iphone.ps1` for scanning and categorization, so changes there affect the app.
 
