@@ -207,13 +207,24 @@ function Get-History {
     }
 }
 
-# Quanto e' stato eliminato negli ultimi 30 giorni (il periodo di "Eliminati di recente").
+# Quanto e' stato eliminato negli ultimi 30 giorni (il periodo di "Eliminati di recente")
+# e, da sempre, per mese della cartella: serve a spiegare i mesi che sul telefono non ci sono piu'.
 function Get-Deleted {
     $registro = Join-Path $dati 'eliminati.csv'
     $da = (Get-Date).AddDays(-30).ToString('yyyy-MM-ddTHH:mm:ss')
-    $righe = @()
-    if (Test-Path -LiteralPath $registro) { $righe = @(Import-Csv -LiteralPath $registro -Encoding UTF8 | Where-Object { $_.Quando -ge $da }) }
-    return @{ file = $righe.Count; byte = [double]($righe | Measure-Object Byte -Sum).Sum }
+    $righe = New-Object Collections.ArrayList
+    $mesi = @{}
+    if (Test-Path -LiteralPath $registro) {
+        foreach ($r in (Import-Csv -LiteralPath $registro -Encoding UTF8)) {
+            if ($r.Quando -ge $da) { [void]$righe.Add($r) }
+            if ($r.Origine -notmatch '^\d{6}') { continue }
+            $m = $Matches[0]
+            if (-not $mesi.ContainsKey($m)) { $mesi[$m] = @{ mese = $m; file = 0; copie = 0 } }
+            $mesi[$m].file++
+            if ($r.Copia -ne 'nessuna') { $mesi[$m].copie++ }
+        }
+    }
+    return @{ file = $righe.Count; byte = [double]($righe | Measure-Object Byte -Sum).Sum; mesi = @($mesi.Values) }
 }
 
 function Get-Space {

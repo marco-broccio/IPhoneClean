@@ -172,6 +172,7 @@ dialog img{display:block;min-width:min(420px,80vw);max-width:86vw;max-height:70v
   <div class="carta vetro" id="errore" role="alert" hidden></div>
   <section id="spazio">
     <div class="carta vetro" id="liberato" role="status" hidden></div>
+    <div class="carta vetro" id="mancanti" role="status" hidden></div>
     <div class="carta vetro eroe">
       <div class="telefono" aria-hidden="true">
         <div class="percento"><span id="percento">0%</span><small>occupato</small></div>
@@ -299,6 +300,39 @@ function nomeCartella(nome) {
   const m = /^(\d{4})(0[1-9]|1[0-2])/.exec(nome);
   return m ? new Date(m[1], m[2] - 1).toLocaleDateString('it-IT', {month: 'long', year: 'numeric'}) : nome;
 }
+// Mesi senza cartella tra il primo e l'ultimo presenti, come numeri (anno * 12 + mese).
+// Possono essere stati eliminati con l'app (lo dice il registro); altrimenti con "Ottimizza spazio iPhone" gli originali stanno su iCloud e via cavo non si vedono.
+let mesiMancanti = [];
+function trovaMancanti(cartelle, lista) {
+  const numero = testo => { const m = /^(\d{4})-?(0[1-9]|1[0-2])/.exec(testo); return m ? m[1] * 12 + (m[2] - 1) : null; };
+  let mesi = cartelle.map(numero).filter(n => n !== null);
+  if (!mesi.length) mesi = lista.map(f => numero(f.d)).filter(n => n !== null);
+  mesi = [...new Set(mesi)].sort((a, b) => a - b);
+  return mesi.slice(1).flatMap((n, i) => Array.from({length: n - mesi[i] - 1}, (_, k) => mesi[i] + 1 + k));
+}
+// [settembre, ottobre, novembre] -> "settembre 2026 - novembre 2026"
+function periodi(mesi) {
+  const nome = n => new Date(Math.floor(n / 12), n % 12).toLocaleDateString('it-IT', {month: 'long', year: 'numeric'});
+  const gruppi = [];
+  for (const n of mesi) {
+    const ultimo = gruppi[gruppi.length - 1];
+    if (ultimo && ultimo[1] === n - 1) ultimo[1] = n; else gruppi.push([n, n]);
+  }
+  return gruppi.map(([da, a]) => da === a ? nome(da) : `${nome(da)} - ${nome(a)}`).join(', ');
+}
+function avvisoMancanti(mancanti, eliminati) {
+  const tolti = new Map(eliminati.map(e => [Number(e.mese.slice(0, 4)) * 12 + Number(e.mese.slice(4)) - 1, e]));
+  const conApp = mancanti.filter(n => tolti.has(n)), altri = mancanti.filter(n => !tolti.has(n)), righe = [];
+  if (conApp.length) {
+    const file = conApp.reduce((t, n) => t + tolti.get(n).file, 0), copie = conApp.reduce((t, n) => t + tolti.get(n).copie, 0);
+    righe.push(el('div', {}, el('b', {textContent: `Non ci sono più foto di ${periodi(conApp)}: `}),
+      `con questa app hai eliminato ${file} file di quel periodo, ${copie} dopo averli copiati sul computer e ${file - copie} senza copia.`));
+  }
+  if (altri.length) righe.push(el('div', {}, el('b', {textContent: `L'iPhone non mostra foto di ${periodi(altri)}. `}),
+    'Se in quei mesi ne hai fatte, gli originali potrebbero essere su iCloud: in quel caso via cavo non si vedono e l\'app non può copiarli. ',
+    'Controlla in Impostazioni > il tuo nome > iCloud > Foto se è attivo "Ottimizza spazio iPhone". Per salvarle sul computer scaricale da icloud.com/photos.'));
+  return righe;
+}
 function caricamento(titolo, dettaglio = '', frazione) {
   lettura = titolo;
   $('caricamento').hidden = !titolo;
@@ -351,7 +385,7 @@ async function leggi() {
   if (occupato) return;
   const mio = ++giro;
   if (filtro === 'Gruppo') filtro = 'Tutto';
-  file = []; stato = null; scelti.clear(); presenti = new Set(); impronte = new Map(); errore(''); lettura = "Cerco l'iPhone..."; aggiorna();
+  file = []; stato = null; mesiMancanti = []; scelti.clear(); presenti = new Set(); impronte = new Map(); errore(''); lettura = "Cerco l'iPhone..."; aggiorna();
   $('avanzamento').textContent = '';
   $('rileggi').disabled = true;
   scansione(.03);
@@ -372,6 +406,7 @@ async function leggi() {
       scansione((i + 1) / cartelle.length);
       if (attiva() === 'spazio') disegnaSpazio();
     }
+    mesiMancanti = trovaMancanti(cartelle, file);
     if (riavviato) { caricamento('Quasi finito', 'Riprendo i file letti prima di ricollegarmi.', 1); await ricarica(file); }
     if (nonLette.length) errore(`Lettura incompleta: ${nonLette.length} cartelle su ${cartelle.length} non si leggono, quindi mancano dei file. Tieni l'iPhone sbloccato e premi Rileggi. Cartelle: ${nonLette.join('; ')}`);
     $('avanzamento').textContent = `${nonLette.length ? 'Lettura incompleta' : 'Lettura completa'}: ${file.length} file${stato.demo ? ' (dati di prova)' : ''}`;
@@ -417,6 +452,8 @@ function pezzo(c) {
   return p;
 }
 function disegnaSpazio() {
+  $('mancanti').hidden = !mesiMancanti.length;
+  $('mancanti').replaceChildren(...avvisoMancanti(mesiMancanti, stato ? stato.eliminati.mesi : []));
   if (!stato) {
     for (const id of ['libero', 'percento']) { cancelAnimationFrame($(id).passo); $(id).formato = () => id === 'libero' ? '...' : '0%'; }
     $('liberato').hidden = true;
